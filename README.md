@@ -1,1 +1,45 @@
-# Little-Creatures
+# Little Creatures
+
+A mixed-reality hide-and-seek for Meta Quest (WebXR, runs in the Quest browser). Little creatures live in your real room: they hide
+behind your actual furniture, peek round the sides, scamper from one hiding place to another, and dive for cover when you make a noise.
+
+## Playing (v0.1)
+1. Do your **Space Setup** on the Quest (Settings › Physical space) with the sofa, shelves and tables marked. That's where they hide.
+2. Open the page in the Quest browser, press **1. Allow mic**, then **2. Enter MR**.
+3. Look around. Creatures hide behind your real furniture (the furniture hides them, so they disappear behind your actual sofa),
+   peek out, wander into the open and dash across the room.
+4. **Stare at one** for a second or so and it gets shy and runs off.
+5. **Make a loud noise** (a clap, a shout) and they all run for cover, then slowly emerge again.
+6. **Left wrist menu** (point with the other hand and pinch, or trigger):
+   - **BOOK**: the collection book. Tick off what you've seen; ◀ ▶ changes theme. Ticks stay on the headset.
+   - **SHOO!**: scare them without a noise (also **B / Y** on the controllers). **A / X** opens and closes the book.
+   - **MIC**: how loud a noise has to be (LOW / MED / HIGH). The bar is the room's noise; the red mark is the scare level.
+   - **ROOM**: show the shapes they hide behind (green wireframe), to check your space setup.
+   - **HIDE BY**: the furniture boxes, or the Quest's scanned mesh of the room (if it has one).
+   - **EXIT**.
+
+On a phone or PC it opens a preview living room with the same creatures (drag to look around; Book and Shoo! on the page).
+
+## Creatures
+| Theme | Creature | Rarity | Likes to hide | Status |
+|---|---|---|---|---|
+| Fantasy Forest | Mossling | ★ Common | Behind the sofa | v0.1 |
+| Fantasy Forest | Bramble Troll | ★★ Uncommon | By bookshelves and cupboards | v0.1 |
+| Fantasy Forest | Glimmer Pixie (flies) | ★★★ Rare | Up high, by shelves and lamps | v0.1 |
+| Fantasy Forest | Dewdrop Fairy | ★★★★ Legendary | Among the houseplants | planned |
+| Real Forest | Bumblebee, Robin, Red Squirrel, Hedgehog | | | planned |
+| Yokai | Kodama, Tanuki, Kitsune, Kasa-obake | | | planned |
+| Mini Farm | Chick, Piglet, Lamb, Calf | | | planned |
+
+Rarity sets how often a creature turns up (weights in `RARITY`, `lib/creatures.js`); `max` caps how many of one kind are out at once.
+Up to 4 are out at a time; each one wanders off after a minute or two (while hidden) and a new one may take its place.
+
+## How it works
+- `index.html`: the game. The room comes from the Quest's space setup (WebXR plane and mesh detection): furniture standing on the floor
+  becomes a convex outline with a height. Walls and furniture are drawn as invisible depth-only shapes, so they hide creatures behind them.
+  Tables are only their top (you can see under a table, so nobody hides behind one). The same shapes are ray-cast from your head to work
+  out what you can see: hiding places are spots behind furniture that you can't see; peeking spots are round the side, just far enough out
+  to be seen. Routes go round furniture.
+- Noise: the mic level against a slowly-adapting room baseline; a jump above it (by the MIC setting) scares everyone. Their own squeaks
+  are ignored. Squeaks are positioned in 3D, so you can hear one behind you.
+- `lib/creatures.js`: the catalogue (themes, creatures, rarity, favourite hiding places) and the creatures, built from simple shapes.

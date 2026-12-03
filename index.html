@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Little Creatures</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14201a; color: #f1efe4; font-family: system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; touch-action: none; }
+  #hud { position: fixed; left: 0; right: 0; top: 0; padding: 14px 16px; pointer-events: none; }
+  #hud h1 { margin: 0; font: 900 22px/1 system-ui, sans-serif; letter-spacing: .03em; }
+  #hud h1 span { color: #8cc152; }
+  #hud p { margin: 6px 0 0; font-size: 13px; opacity: .8; max-width: 560px; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 14px; }
+  #bar button { font: 700 15px system-ui, sans-serif; padding: 12px 16px; border-radius: 10px; border: 0; background: #26352c; color: #f1efe4; }
+  #bar button.xr { background: #5e9a35; }
+  #bar button.on { background: #2f7a3a; }
+  #bar button[hidden] { display: none; }
+  #book { position: fixed; left: 50%; top: 56px; transform: translateX(-50%); width: min(92vw, 420px); max-height: calc(100% - 150px); overflow: auto;
+    background: rgba(20,32,26,.96); border-radius: 16px; padding: 12px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  #book[hidden] { display: none; }
+  #book .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  #book .tabs button { font: 700 13px system-ui; padding: 8px 10px; border-radius: 8px; border: 0; background: #26352c; color: #f1efe4; }
+  #book .tabs button.sel { background: #5e9a35; }
+  #book label { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  #book label.soon { opacity: .4; }
+  #book input { width: 22px; height: 22px; accent-color: #5e9a35; }
+  #book b { display: block; font-size: 15px; } #book small { opacity: .7; font-size: 12px; }
+  #book .count { font-size: 13px; opacity: .8; margin-top: 8px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="hud"><h1>LITTLE <span>CREATURES</span></h1><p id="msg">Loading…</p></div>
+<div id="book" hidden></div>
+<div id="bar">
+  <button id="bMic">1. Allow mic</button>
+  <button id="bMR" class="xr" hidden>2. Enter MR</button>
+  <button id="bBook">Book</button>
+  <button id="bShoo">Shoo!</button>
+  <button id="bRoom">Show room</button>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { THEMES, CREATURES, RARITY, buildCreature, animateCreature } from './lib/creatures.js';
+
+const VERSION = 'v0.1';
+const $ = (id) => document.getElementById(id);
+const V3 = THREE.Vector3;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+THREE.ColorManagement.enabled = false;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const BG = new THREE.Color(0x1b2a21); scene.background = BG;
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.01, 60);
+camera.position.set(0.2, 1.6, 3.4);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.target.set(0, 0.2, -0.4); orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.49; orbit.update();
+scene.add(new THREE.HemisphereLight(0xf2f6ff, 0x5a4a38, 2.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(2, 5, 3); scene.add(sun);
+
+const st = { xr: null, needsStart: false, t0: 0, roomAt: 0, roomSig: '', roomTold: false, spawnAt: 0, hint: '' };
+function setMsg(t) { $('msg').textContent = t; st.hint = t; drawPanel(); }
+
+/* ---------- geometry helpers (x, z on the floor) ---------- */
+function hull(pts) {   // convex hull, counter-clockwise (monotone chain)
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (p.length < 3) return p;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+// signed distance from a convex hull's boundary: + outside, - inside
+function hullDist(h, x, z) {
+  let d = -1e9;
+  for (let k = 0; k < h.length; k++) {
+    const a = h[k], b = h[(k + 1) % h.length], ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez) || 1;
+    d = Math.max(d, -((ex * (z - a[1]) - ez * (x - a[0])) / L));
+  }
+  return d;
+}
+function inPoly(P, x, z) {   // any simple polygon
+  let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c;
+}
+function polyEdgeDist(P, x, z) {
+  let d = 1e9;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const a = P[j], b = P[i], ex = b[0] - a[0], ez = b[1] - a[1], L2 = ex * ex + ez * ez || 1, t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / L2, 0, 1);
+    d = Math.min(d, Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t));
+  }
+  return d;
+}
+// a convex prism (the hull from y0 to y1) as a mesh geometry
+function prism(h, y0, y1) {
+  const n = h.length, pos = [], idx = [];
+  for (const [x, z] of h) pos.push(x, y0, z); for (const [x, z] of h) pos.push(x, y1, z);
+  for (let k = 0; k < n; k++) { const a = k, b = (k + 1) % n; idx.push(a, b, n + b, a, n + b, n + a); }
+  for (let k = 1; k < n - 1; k++) idx.push(0, k + 1, k, n, n + k, n + k + 1);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+}
+function fan(pts) {   // a flat polygon in world space
+  const pos = [], idx = []; for (const p of pts) pos.push(p[0], p[1], p[2]);
+  for (let k = 1; k < pts.length - 1; k++) idx.push(0, k, k + 1);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+}
+
+/* ---------- the room ----------
+   items: furniture standing on the floor, as a convex outline (hull) and a top height (y1). Tables are only their top (you can see
+   under them), so creatures don't hide behind them. Walls and furniture are invisible "occluders" in MR: they hide whatever is behind
+   them, so a creature behind your real sofa really disappears. logic: the same shapes, used to work out what you can see */
+const room = { items: [], floor: null, c: [0, 0], R: 3, ready: false, scan: null };
+const OCC_MAT = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+const SHOW_MAT = new THREE.MeshBasicMaterial({ color: 0x7fe0a0, wireframe: true, transparent: true, opacity: 0.35 });
+const occGroup = new THREE.Group(); scene.add(occGroup);
+const logic = new THREE.Group();   // not drawn, only ray-cast
+const view = { showRoom: false, scan: false };
+function makeItem(label, h, y1) {
+  let cx = 0, cz = 0; for (const p of h) { cx += p[0]; cz += p[1]; } cx /= h.length; cz /= h.length;
+  const r = Math.max(...h.map((p) => Math.hypot(p[0] - cx, p[1] - cz)));
+  const isTable = /table|desk/.test(label);
+  return { label, hull: h, c: [cx, cz], r, y1, table: isTable, hide: !isTable && y1 > 0.22 && r > 0.15 };
+}
+function setRoom(items, floor, geos, scanGeo) {
+  room.items = items; room.floor = floor && floor.length > 2 ? floor : null;
+  for (const o of [...occGroup.children]) { occGroup.remove(o); o.geometry.dispose(); }
+  for (const o of [...logic.children]) { logic.remove(o); }
+  for (const g of geos) { occGroup.add(new THREE.Mesh(g, OCC_MAT)); logic.add(new THREE.Mesh(g)); }
+  room.scan = null;
+  if (scanGeo) { const m = new THREE.Mesh(scanGeo, OCC_MAT); m.position.y = -0.03; m.userData.scan = true; occGroup.add(m); room.scan = m; }   // a little low, so it doesn't swallow feet
+  occGroup.children.forEach((m) => m.renderOrder = -1);
+  logic.updateMatrixWorld(true);
+  applyRoomView();
+}
+function applyRoomView() {
+  occGroup.visible = !!st.xr || view.showRoom;   // in the preview the furniture you see already hides them
+  for (const m of occGroup.children) {
+    const isScan = !!m.userData.scan;
+    m.visible = isScan ? view.scan : !view.scan || !room.scan;   // the scan replaces the boxes when it's on
+    m.material = view.showRoom ? SHOW_MAT : OCC_MAT;
+  }
+  $('bRoom').textContent = view.showRoom ? 'Hide room' : 'Show room';
+  drawPanel();
+}
+// MR: read the Quest's space setup (Settings › Physical space)
+function readRoom(frame, ref) {
+  const items = [], geos = [], m = new THREE.Matrix4(), v = new V3(), lab = (o) => String(o.semanticLabel || '').toLowerCase();
+  let floor = null, scanGeo = null, nPl = 0, nMs = 0;
+  if (frame.detectedMeshes) for (const ms of frame.detectedMeshes) {
+    const L = lab(ms), pose = frame.getPose(ms.meshSpace, ref); if (!pose || !ms.vertices) continue;
+    m.fromArray(pose.transform.matrix); nMs++;
+    const V = ms.vertices, pts = [], pos = new Float32Array(V.length); let y0 = 1e9, y1 = -1e9;
+    for (let k = 0; k < V.length; k += 3) { v.set(V[k], V[k + 1], V[k + 2]).applyMatrix4(m); pos[k] = v.x; pos[k + 1] = v.y; pos[k + 2] = v.z; y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); pts.push([v.x, v.z]); }
+    if (L.includes('global')) {
+      if (ms.indices) { scanGeo = new THREE.BufferGeometry(); scanGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); scanGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(ms.indices), 1)); }
+      continue;
+    }
+    if (L === 'floor' || L === 'ceiling' || pts.length < 3) continue;
+    const h = hull(pts); if (h.length < 3) continue;
+    if (y0 < 0.4 && y1 > 0.1) { const it = makeItem(L, h, y1); items.push(it); geos.push(it.table ? prism(h, y1 - 0.05, y1) : prism(h, 0, y1)); }
+    else geos.push(prism(h, y0, y1));   // off the floor (a shelf on the wall): still hides things
+  }
+  if (frame.detectedPlanes) for (const pl of frame.detectedPlanes) {
+    const L = lab(pl), pose = frame.getPose(pl.planeSpace, ref); if (!pose || !pl.polygon || pl.polygon.length < 3) continue;
+    m.fromArray(pose.transform.matrix); nPl++;
+    const pts = pl.polygon.map((q) => v.set(q.x, q.y, q.z).applyMatrix4(m).toArray());
+    if (L === 'floor') { floor = pts.map((q) => [q[0], q[2]]); continue; }
+    if (L === 'ceiling') continue;
+    if (pl.orientation === 'vertical') { geos.push(fan(pts)); continue; }   // walls, doors, windows
+    const y = pts.reduce((s, q) => s + q[1], 0) / pts.length; if (y < 0.1 || y > 1.6) continue;
+    const h = hull(pts.map((q) => [q[0], q[2]])); if (h.length < 3) continue;
+    const it = makeItem(L, h, y); if (items.some((o) => hullDist(o.hull, it.c[0], it.c[1]) < 0)) continue;   // already have it as a volume
+    items.push(it); geos.push(it.table ? prism(h, y - 0.05, y) : prism(h, 0, y));
+  }
+  return { items, floor, geos, scanGeo, sig: nMs + '/' + nPl + '/' + items.length + '/' + (scanGeo ? scanGeo.attributes.position.count : 0) };
+}
+
+/* ---------- a mock living room for the phone / PC preview ---------- */
+const preview = new THREE.Group(); scene.add(preview);
+function mockRoom() {
+  for (const o of [...preview.children]) preview.remove(o);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(5, 5).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8a7a63 })); preview.add(fl);
+  const grid = new THREE.GridHelper(5, 10, 0x6e604c, 0x7a6b56); grid.position.y = 0.001; preview.add(grid);
+  const box = (x, y, z, w, h, d, c) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); b.position.set(x, y + h / 2, z); preview.add(b); };
+  const F = [['couch', -0.9, -1.6, 2.0, 0.85, 0.9, 0x7a5c48], ['storage', 1.7, -1.9, 0.9, 1.8, 0.35, 0x8a6b4a], ['table', 0.6, 0.3, 1.1, 0.72, 0.7, 0x9b7b58],
+    ['couch', -1.9, 0.6, 0.85, 0.8, 0.9, 0x6d5a7a], ['plant', 1.9, 0.9, 0.4, 0.9, 0.4, 0x3f7a3a]];
+  const items = [], geos = [];
+  for (const [L, x, z, w, h, d, c] of F) {
+    const hl = hull([[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x + w / 2, z + d / 2], [x - w / 2, z + d / 2]]), it = makeItem(L, hl, h);
+    items.push(it); geos.push(it.table ? prism(hl, h - 0.05, h) : prism(hl, 0, h));
+    if (it.table) { box(x, h - 0.05, z, w, 0.05, d, c); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(x + sx * (w / 2 - 0.05), 0, z + sz * (d / 2 - 0.05), 0.05, h - 0.05, 0.05, c); }
+    else box(x, 0, z, w, h, d, c);
+  }
+  const W = 2.5, walls = [[[-W, 0, -W], [W, 0, -W], [W, 2.4, -W], [-W, 2.4, -W]]];
+  const wm = new THREE.Mesh(new THREE.PlaneGeometry(5, 2.4), new THREE.MeshLambertMaterial({ color: 0xcfc6b0 })); wm.position.set(0, 1.2, -W); preview.add(wm);
+  for (const w of walls) geos.push(fan(w));
+  setRoom(items, [[-W, -W], [W, -W], [W, W], [-W, W]], geos, null);
+  room.ready = true;
+}
+
+/* ---------- where the player is ---------- */
+const tmpV = new V3();
+function headCam() { return renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; }
+function head() { return headCam().getWorldPosition(new V3()); }
+function headDir() { const d = new V3(); headCam().getWorldDirection(d); return d; }
+const ray = new THREE.Raycaster();
+function seen(p) {   // can the player see this point? (nothing in the room in between)
+  const h = head(), d = tmpV.copy(p).sub(h), L = d.length(); if (L < 0.05) return true;
+  ray.set(h, d.divideScalar(L)); ray.far = L - 0.02;
+  return ray.intersectObjects(logic.children, false).length === 0;
+}
+function inRoom(x, z, m = 0.12) {
+  if (room.floor) return inPoly(room.floor, x, z) && polyEdgeDist(room.floor, x, z) > m;
+  return Math.hypot(x - room.c[0], z - room.c[1]) < room.R - m;
+}
+function free(x, z, c, y = 0) {   // somewhere it can stand (or fly)
+  if (!inRoom(x, z)) return false;
+  const m = c.def.size * 0.5;
+  for (const it of room.items) { if (c.def.flies && y > it.y1 + 0.08) continue; if (!it.table && hullDist(it.hull, x, z) < m) return false; }
+  return true;
+}
+const extent = (it, dx, dz) => Math.max(...it.hull.map((p) => (p[0] - it.c[0]) * dx + (p[1] - it.c[1]) * dz));
+
+/* ---------- route finding: straight, or round the thing in the way ---------- */
+function blocker(c, a, b) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.ceil(L / 0.05)), m = c.def.size * 0.4;
+  for (let k = 1; k < n; k++) {
+    const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n;
+    for (const it of room.items) if (!it.table && !(c.def.flies && c.pos.y > it.y1 + 0.08) && hullDist(it.hull, x, z) < m) return it;
+  }
+  return null;
+}
+function plan(c, to, depth = 0) {
+  const a = [c.pos.x, c.pos.z], b = [to[0], to[1]], it = blocker(c, a, b);
+  if (!it || depth > 1) return [b];
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L, R = it.r + c.def.size * 0.6 + 0.08;
+  let best = null;
+  for (const s of [1, -1]) {
+    const w = [it.c[0] + nx * R * s, it.c[1] + nz * R * s]; if (!inRoom(w[0], w[1], 0.06)) continue;
+    const cost = Math.hypot(w[0] - a[0], w[1] - a[1]) + Math.hypot(b[0] - w[0], b[1] - w[1]);
+    if (!best || cost < best.cost) best = { w, cost };
+  }
+  if (!best) return [b];
+  const first = blocker(c, a, best.w) && depth < 1 ? plan(c, best.w, depth + 1) : [best.w];
+  return first.concat([b]);
+}
+
+/* ---------- where to hide, peek and wander ---------- */
+const favours = (c, it) => c.def.fav.some((f) => it.label.includes(f));
+function hideSpot(c, exclude, spread = 0.6) {
+  const P = head(); let best = null;
+  for (const it of room.items) {
+    if (!it.hide || it === exclude) continue;
+    if (c.def.flies ? it.y1 < 0.45 : it.y1 < c.def.size * 1.1) continue;
+    const base = Math.atan2(it.c[1] - P.z, it.c[0] - P.x);
+    for (const a of [0, 0.35, -0.35, 0.7, -0.7, 1.0, -1.0]) {
+      const dx = Math.cos(base + a), dz = Math.sin(base + a), e = extent(it, dx, dz) + c.def.size * 0.55 + 0.05;
+      const x = it.c[0] + dx * e, z = it.c[1] + dz * e, y = c.def.flies ? clamp(it.y1 * 0.55, 0.15, 1.2) : 0;
+      if (!free(x, z, c, y) || seen(new V3(x, y + c.def.size * 0.8, z))) continue;
+      let s = Math.hypot(x - c.pos.x, z - c.pos.z) * 0.6 + Math.abs(a) * 0.3 + Math.random() * spread;
+      if (favours(c, it)) s -= 1.5;
+      if (!best || s < best.s) best = { x, y, z, it, s };
+    }
+  }
+  if (best) return best;
+  // nowhere to hide: the far side of the room
+  let far = null;
+  for (let k = 0; k < 40; k++) { const p = randomPoint(c); if (!p) continue; const d = Math.hypot(p[0] - P.x, p[1] - P.z); if (!far || d > far.d) far = { x: p[0], y: c.def.flies ? 1.1 : 0, z: p[1], it: null, d }; }
+  return far;
+}
+function randomPoint(c) {
+  const b = room.floor ? room.floor.reduce((o, p) => [Math.min(o[0], p[0]), Math.min(o[1], p[1]), Math.max(o[2], p[0]), Math.max(o[3], p[1])], [1e9, 1e9, -1e9, -1e9])
+    : [room.c[0] - room.R, room.c[1] - room.R, room.c[0] + room.R, room.c[1] + room.R];
+  for (let k = 0; k < 20; k++) { const x = rnd(b[0], b[2]), z = rnd(b[1], b[3]); if (free(x, z, c)) return [x, z]; }
+  return null;
+}
+function peekSpot(c) {   // round the side of its hiding place, just far enough to be seen
+  const it = c.item; if (!it) return null;
+  const back = Math.atan2(c.pos.z - it.c[1], c.pos.x - it.c[0]), sgn = Math.random() < 0.5 ? 1 : -1;
+  for (const a of [0.45, 0.65, 0.85, 1.05, 1.3, 1.6]) for (const s of [sgn, -sgn]) {
+    const ang = back + s * a, dx = Math.cos(ang), dz = Math.sin(ang), e = extent(it, dx, dz) + c.def.size * 0.55 + 0.03;
+    const x = it.c[0] + dx * e, z = it.c[1] + dz * e, y = c.pos.y;
+    if (free(x, z, c, y) && seen(new V3(x, y + c.def.size * 0.75, z))) return { x, y, z };
+  }
+  return null;
+}
+function roamSpot(c) {   // out in the open, where you can see it
+  const P = head();
+  for (let k = 0; k < 30; k++) {
+    const p = randomPoint(c); if (!p) continue; const d = Math.hypot(p[0] - P.x, p[1] - P.z); if (d < 0.8 || d > 3) continue;
+    const y = c.def.flies ? rnd(0.6, 1.5) : 0; if (seen(new V3(p[0], y + c.def.size * 0.6, p[1]))) return { x: p[0], y, z: p[1] };
+  }
+  return null;
+}
+
+/* ---------- the creatures ---------- */
+const crowd = [];
+const THEME = 'fantasy';
+function pickSpecies() {
+  const pool = CREATURES.filter((d) => d.live && d.theme === THEME && crowd.filter((c) => c.def === d).length < d.max);
+  let tot = pool.reduce((s, d) => s + RARITY[d.rarity].w, 0), r = Math.random() * tot;
+  for (const d of pool) { r -= RARITY[d.rarity].w; if (r <= 0) return d; }
+  return pool[0];
+}
+function spawn(def) {
+  def = def || pickSpecies(); if (!def) return null;
+  const v = buildCreature(def), c = { def, v, pos: new V3(), yaw: 0, ty: 0, state: 'hidden', t: rnd(1, 5), path: [], spd: 0, item: null, watch: 0, scare: 0, life: rnd(70, 160),
+    k: { ph: 0, seed: Math.random() * 10, blink: rnd(1, 4), twitch: rnd(1, 3) }, grow: 0, gone: false };
+  // start in a random hiding place
+  c.pos.set(room.c[0], 0, room.c[1]); const r = randomPoint(c); if (r) c.pos.set(r[0], 0, r[1]);
+  const s = hideSpot(c, null, 3); if (!s) return null;
+  c.pos.set(s.x, s.y, s.z); c.ty = s.y; c.item = s.it;
+  scene.add(v.root, v.shadow); crowd.push(c); return c;
+}
+function despawn(c) { c.gone = true; scene.remove(c.v.root, c.v.shadow); crowd.splice(crowd.indexOf(c), 1); }
+function clearCrowd() { while (crowd.length) despawn(crowd[0]); }
+function go(c, spot, speed, state) {
+  if (!spot) return false;
+  c.path = plan(c, [spot.x, spot.z]); c.ty = spot.y; c.spd = c.def.speed[speed]; c.state = state; c.dest = spot; return true;
+}
+function goHide(c, speed, state, exclude) {
+  const s = hideSpot(c, exclude); if (!s) return false;
+  c.item = s.it; return go(c, s, speed, state);
+}
+function flee(c) {
+  chirp(c, 1); c.watch = 0;
+  if (!goHide(c, 'run', 'flee', null)) { c.state = 'hidden'; c.t = rnd(6, 10); }
+}
+// what to do next, when it has nothing to do
+function next(c) {
+  if (c.state === 'hidden') {
+    if (c.life <= 0) return despawn(c);   // wandered off while nobody was looking
+    const r = Math.random(), sneak = c.scared;
+    c.scared = false;
+    if (sneak || r < 0.5) { const p = peekSpot(c); if (p && go(c, p, 'sneak', 'toPeek')) return; }
+    if (r < 0.8 && goHide(c, 'run', 'scamper', c.item)) return;   // dash across to somewhere else
+    const o = roamSpot(c); if (o && go(c, o, 'walk', 'roam')) return;
+    c.t = rnd(2, 4);
+  } else if (c.state === 'peeking' || c.state === 'sniff') {
+    if (Math.random() < 0.5 && goHide(c, 'run', 'scamper', c.item)) return;
+    if (!goHide(c, 'walk', 'toHide', null)) { c.state = 'hidden'; c.t = rnd(2, 5); }
+  }
+}
+function arrive(c) {
+  const s = c.state;
+  if (s === 'toPeek') { c.state = 'peeking'; c.t = rnd(2, 5); c.watch = 0; if (Math.random() < 0.4) chirp(c, 0.35); }
+  else if (s === 'roam') { c.state = 'sniff'; c.t = rnd(2, 4); c.watch = 0; }
+  else if (s === 'flee') { c.state = 'hidden'; c.t = rnd(7, 12); c.scared = true; }
+  else { c.state = 'hidden'; c.t = rnd(3, 8); }
+}
+function scareAll() {
+  for (const c of crowd) {
+    if (c.state === 'hidden') { c.t = Math.max(c.t, rnd(7, 12)); c.scared = true; }
+    else if (c.state !== 'flee') c.scare = rnd(0.02, 0.3);
+  }
+  flash = 1;
+}
+let flash = 0;
+const up = new V3(0, 1, 0);
+function tickCreature(c, dt, t) {
+  c.t -= dt; c.life -= dt;
+  if (c.scare > 0) { c.scare -= dt; if (c.scare <= 0) flee(c); }
+  let move = 0;
+  if (c.path.length) {
+    const w = c.path[0], dx = w[0] - c.pos.x, dz = w[1] - c.pos.z, d = Math.hypot(dx, dz), step = c.spd * dt;
+    if (d <= step) { c.pos.x = w[0]; c.pos.z = w[1]; c.path.shift(); if (!c.path.length) arrive(c); }
+    else { c.pos.x += dx / d * step; c.pos.z += dz / d * step; c.yaw = turn(c.yaw, Math.atan2(dx, dz), dt * 12); }
+    move = c.spd / c.def.speed.run;
+  } else if (c.t <= 0) next(c);
+  if (c.gone) return;
+  // flyers rise and fall to their height; walkers stay on the floor
+  if (c.def.flies) c.pos.y += (c.ty - c.pos.y) * Math.min(1, dt * 2.5); else c.pos.y = 0;
+  // being looked at
+  const eye = new V3(c.pos.x, c.pos.y + c.def.size * 0.75, c.pos.z);
+  if (!c.path.length && (c.state === 'peeking' || c.state === 'sniff')) {
+    const P = head(); c.yaw = turn(c.yaw, Math.atan2(P.x - c.pos.x, P.z - c.pos.z), dt * 5);
+    const to = eye.clone().sub(P).normalize(), looked = to.dot(headDir()) > Math.cos(THREE.MathUtils.degToRad(12)) && seen(eye);
+    c.watch = looked ? c.watch + dt : Math.max(0, c.watch - dt * 0.5);
+    if (c.watch > 1.4) flee(c);   // too shy to be stared at
+  }
+  // looks
+  c.grow = Math.min(1, c.grow + dt * 2);
+  const R = c.v.root; R.position.copy(c.pos); R.rotation.set(0, c.yaw, 0); R.scale.setScalar(c.grow * (1 + (c.state === 'peeking' ? Math.sin(t * 2) * 0.01 : 0)));
+  animateCreature(c.v, c.def, c.k, t, dt, move);
+  const sh = c.v.shadow; sh.position.set(c.pos.x, 0.002, c.pos.z);
+  sh.material.opacity = 0.28 * clamp(1 - c.pos.y / 1.5, 0.15, 1); sh.scale.setScalar(c.grow * (1 + c.pos.y * 0.6));
+}
+function turn(a, b, k) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * Math.min(1, k); }
+function tickSpawns(now) {
+  if (!room.ready || now < st.spawnAt) return;
+  const target = 4;
+  if (crowd.length < target) spawn();
+  st.spawnAt = now + (crowd.length < 2 ? 2500 : 8000);
+}
+
+/* ---------- sound: squeaks from where the creature is ---------- */
+const AU = { ctx: null, out: null, quietUntil: 0 };
+function audioInit() {
+  if (AU.ctx) { if (AU.ctx.state !== 'running') AU.ctx.resume(); return; }
+  try { AU.ctx = new AudioContext(); AU.out = AU.ctx.createGain(); AU.out.gain.value = 0.5; AU.out.connect(AU.ctx.destination); } catch (e) { AU.ctx = null; }
+}
+function chirp(c, vol) {
+  if (!AU.ctx) return;
+  const x = AU.ctx, t0 = x.currentTime, [wave, f, dur] = c.def.voice, o = x.createOscillator(), g = x.createGain(), p = x.createPanner();
+  p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 0.6;
+  if (p.positionX) { p.positionX.value = c.pos.x; p.positionY.value = c.pos.y + 0.08; p.positionZ.value = c.pos.z; } else p.setPosition(c.pos.x, c.pos.y + 0.08, c.pos.z);
+  o.type = wave; o.frequency.setValueAtTime(f[0], t0);
+  f.slice(1).forEach((hz, i) => o.frequency.exponentialRampToValueAtTime(hz, t0 + dur * (i + 1) / (f.length - 1)));
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.35 * vol, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(p).connect(AU.out); o.start(t0); o.stop(t0 + dur + 0.05);
+  AU.quietUntil = performance.now() + dur * 1000 + 450;   // don't let the mic hear their own squeaks
+}
+function listenerTick() {
+  if (!AU.ctx) return; const L = AU.ctx.listener, p = head(), d = headDir();
+  if (L.positionX) { L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z; L.forwardX.value = d.x; L.forwardY.value = d.y; L.forwardZ.value = d.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+  else { L.setPosition(p.x, p.y, p.z); L.setOrientation(d.x, d.y, d.z, 0, 1, 0); }
+}
+
+/* ---------- the microphone: a sudden loud sound sends them all into hiding ---------- */
+const SENS = [{ n: 'LOW', d: 26 }, { n: 'MED', d: 18 }, { n: 'HIGH', d: 11 }];
+const MIC = { on: false, an: null, buf: null, level: -90, base: -60, sens: 1, last: 0, err: '' };
+try { const v = +localStorage.getItem('lcSens'); if (v >= 0 && v < 3) MIC.sens = v; } catch (e) {}
+async function micStart() {
+  if (MIC.on) return true;
+  audioInit(); if (!AU.ctx) { MIC.err = 'no audio'; return false; }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const src = AU.ctx.createMediaStreamSource(s); MIC.an = AU.ctx.createAnalyser(); MIC.an.fftSize = 1024; MIC.buf = new Float32Array(1024); src.connect(MIC.an);
+    MIC.on = true; MIC.err = ''; $('bMic').textContent = 'Mic on'; $('bMic').classList.add('on'); drawPanel(); return true;
+  } catch (e) { MIC.err = e.name || 'blocked'; $('bMic').textContent = 'Mic blocked'; drawPanel(); return false; }
+}
+async function micGranted() { try { return (await navigator.permissions.query({ name: 'microphone' })).state === 'granted'; } catch (e) { return false; } }
+function micTick(dt, now) {
+  if (!MIC.on) return;
+  MIC.an.getFloatTimeDomainData(MIC.buf); let s = 0; for (let k = 0; k < MIC.buf.length; k++) s += MIC.buf[k] * MIC.buf[k];
+  const lvl = 20 * Math.log10(Math.max(Math.sqrt(s / MIC.buf.length), 1e-5)); MIC.level = lvl;
+  const thr = Math.max(MIC.base + SENS[MIC.sens].d, -48);
+  if (lvl > thr && now > MIC.last + 1500 && now > AU.quietUntil) { MIC.last = now; scareAll(); }
+  else MIC.base += (lvl - MIC.base) * Math.min(1, dt * (lvl < MIC.base ? 2 : 0.2));   // the room's own hum: drops fast, rises slowly
+}
+const micThr = () => Math.max(MIC.base + SENS[MIC.sens].d, -48);
+
+/* ---------- the collection book: tick off what you've seen ---------- */
+let ticks = {}; try { ticks = JSON.parse(localStorage.getItem('lcBook') || '{}') || {}; } catch (e) {}
+let bookTheme = 0;
+function toggleTick(id) { if (ticks[id]) delete ticks[id]; else ticks[id] = Date.now(); try { localStorage.setItem('lcBook', JSON.stringify(ticks)); } catch (e) {} drawBook(); drawPanel(); }
+const stars = (r) => '★'.repeat(RARITY[r].stars) + '☆'.repeat(4 - RARITY[r].stars);
+function drawBook() {
+  const el = $('book'), th = THEMES[bookTheme], list = CREATURES.filter((d) => d.theme === th.id), live = list.filter((d) => d.live);
+  el.innerHTML = '<div class="tabs">' + THEMES.map((t, i) => `<button data-t="${i}" class="${i === bookTheme ? 'sel' : ''}">${t.name}</button>`).join('') + '</div>' +
+    list.map((d) => `<label class="${d.live ? '' : 'soon'}"><input type="checkbox" data-id="${d.id}" ${ticks[d.id] ? 'checked' : ''} ${d.live ? '' : 'disabled'}><span><b>${d.name} <small>${stars(d.rarity)}</small></b><small>${d.live ? d.favText + (d.flies ? ' · flies' : '') : 'Coming soon'}</small></span></label>`).join('') +
+    `<div class="count">${live.filter((d) => ticks[d.id]).length} of ${live.length} ticked${th.live ? '' : ' · this theme is coming soon'}</div>`;
+  el.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { bookTheme = +b.dataset.t; drawBook(); drawPanel(); });
+  el.querySelectorAll('[data-id]').forEach((b) => b.onchange = () => toggleTick(b.dataset.id));
+}
+
+/* ---------- wrist panel (XR): main page and book page ---------- */
+const PW = 640, PH = 420;
+const pc = document.createElement('canvas'); pc.width = PW; pc.height = PH;
+const ptex = new THREE.CanvasTexture(pc);
+const pmesh = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26 * PH / PW), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthTest: false }));
+pmesh.renderOrder = 50; pmesh.visible = false; scene.add(pmesh);
+const panel = { page: 'main', hover: -1, hits: [] };
+function btn(g, i, x, y, w, h, a, b, col) {
+  panel.hits.push({ i, x, y, w, h });
+  g.fillStyle = panel.hover === i ? '#8cc152' : col || '#26352c'; g.beginPath(); g.roundRect(x, y, w, h, 14); g.fill();
+  g.fillStyle = '#f1efe4'; g.textAlign = 'center'; g.font = '800 22px system-ui';
+  if (b) { g.fillText(a, x + w / 2, y + h / 2 - 4); g.font = '700 17px system-ui'; g.globalAlpha = .75; g.fillText(b, x + w / 2, y + h / 2 + 20); g.globalAlpha = 1; }
+  else g.fillText(a, x + w / 2, y + h / 2 + 8);
+  g.textAlign = 'left';
+}
+function drawPanel() {
+  const g = pc.getContext('2d'); g.clearRect(0, 0, PW, PH); panel.hits = [];
+  g.fillStyle = 'rgba(20,32,26,.9)'; g.beginPath(); g.roundRect(0, 0, PW, PH, 22); g.fill();
+  if (panel.page === 'book') drawBookPanel(g);
+  else {
+    g.fillStyle = '#8cc152'; g.font = '900 26px system-ui'; g.fillText('LITTLE CREATURES', 18, 36);
+    g.fillStyle = '#f1efe4'; g.globalAlpha = .5; g.font = '600 16px system-ui'; g.fillText(VERSION, 262, 36); g.globalAlpha = 1;
+    const th = THEMES[bookTheme], n = CREATURES.filter((d) => d.theme === th.id && d.live), got = n.filter((d) => ticks[d.id]).length;
+    btn(g, 0, 12, 52, 196, 92, 'BOOK', got + ' / ' + n.length, '#3d5a2a');
+    btn(g, 1, 222, 52, 196, 92, 'SHOO!');
+    btn(g, 2, 432, 52, 196, 92, 'EXIT', '', '#4a2a28');
+    btn(g, 3, 12, 154, 196, 92, 'MIC', MIC.on ? SENS[MIC.sens].n : 'OFF');
+    btn(g, 4, 222, 154, 196, 92, 'ROOM', view.showRoom ? 'SHOWN' : 'HIDDEN');
+    btn(g, 5, 432, 154, 196, 92, 'HIDE BY', view.scan ? 'SCAN MESH' : 'BOXES');
+    // noise meter: the bar is how loud the room is, the red mark is how loud scares them
+    const mx = 18, my = 262, mw = PW - 36, f = (db) => clamp((db + 80) / 80, 0, 1);
+    g.fillStyle = '#0d1410'; g.beginPath(); g.roundRect(mx, my, mw, 22, 8); g.fill();
+    if (MIC.on) {
+      g.fillStyle = MIC.level > micThr() ? '#e8402f' : '#8cc152'; g.beginPath(); g.roundRect(mx, my, Math.max(8, mw * f(MIC.level)), 22, 8); g.fill();
+      g.fillStyle = '#e8402f'; g.fillRect(mx + mw * f(micThr()) - 2, my - 4, 4, 30);
+    } else { g.fillStyle = '#f1efe4'; g.globalAlpha = .6; g.font = '600 16px system-ui'; g.fillText(MIC.err ? 'Mic blocked: use SHOO (or B / Y)' : 'Mic off: allow it on the page before entering MR', mx + 10, my + 17); g.globalAlpha = 1; }
+    g.fillStyle = '#f1efe4'; g.globalAlpha = .75; g.font = '600 19px system-ui';
+    const words = (st.hint || '').split(' '), lines = [''];
+    for (const w of words) { const t = (lines[lines.length - 1] + ' ' + w).trim(); if (g.measureText(t).width > PW - 36 && lines.length < 4) lines.push(w); else lines[lines.length - 1] = t; }
+    lines.forEach((l, k) => g.fillText(l, 18, 318 + k * 24)); g.globalAlpha = 1;
+  }
+  ptex.needsUpdate = true;
+}
+function drawBookPanel(g) {
+  const th = THEMES[bookTheme], list = CREATURES.filter((d) => d.theme === th.id).slice(0, 5), live = list.filter((d) => d.live);
+  btn(g, 100, 12, 10, 64, 52, '◀'); btn(g, 101, PW - 76, 10, 64, 52, '▶');
+  g.fillStyle = '#8cc152'; g.textAlign = 'center'; g.font = '900 26px system-ui'; g.fillText(th.name.toUpperCase(), PW / 2, 46); g.textAlign = 'left';
+  list.forEach((d, k) => {
+    const y = 72 + k * 56, i = 200 + k, on = !!ticks[d.id];
+    if (d.live) panel.hits.push({ i, x: 12, y, w: PW - 24, h: 50 });
+    g.globalAlpha = d.live ? 1 : 0.4;
+    g.fillStyle = panel.hover === i ? '#2f4a33' : '#1d2b22'; g.beginPath(); g.roundRect(12, y, PW - 24, 50, 10); g.fill();
+    g.strokeStyle = '#8cc152'; g.lineWidth = 3; g.strokeRect(26, y + 11, 28, 28);
+    if (on) { g.fillStyle = '#8cc152'; g.font = '900 26px system-ui'; g.fillText('✓', 28, y + 36); }
+    g.fillStyle = '#f1efe4'; g.font = '800 21px system-ui'; g.fillText(d.name, 70, y + 23);
+    g.font = '600 15px system-ui'; g.globalAlpha *= 0.75; g.fillText(d.live ? d.favText + (d.flies ? ' · flies' : '') : 'Coming soon', 70, y + 43);
+    g.globalAlpha = d.live ? 1 : 0.4; g.fillStyle = '#f2c94c'; g.font = '700 18px system-ui'; g.textAlign = 'right'; g.fillText(stars(d.rarity), PW - 26, y + 32); g.textAlign = 'left';
+    g.globalAlpha = 1;
+  });
+  g.fillStyle = '#f1efe4'; g.globalAlpha = .75; g.font = '600 18px system-ui';
+  g.fillText(live.filter((d) => ticks[d.id]).length + ' of ' + live.length + ' ticked' + (th.live ? '' : ' · coming soon'), 18, 388); g.globalAlpha = 1;
+  btn(g, 102, PW - 168, 358, 156, 52, 'BACK', '', '#3d5a2a');
+}
+function panelHit(uv) { const x = uv.x * PW, y = (1 - uv.y) * PH, h = panel.hits.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); return h ? h.i : -1; }
+function pressPanel(i) {
+  if (i === 0) panel.page = 'book';
+  else if (i === 1) scareAll();
+  else if (i === 2) { const s = renderer.xr.getSession(); if (s) s.end(); }
+  else if (i === 3) { if (MIC.on) { MIC.sens = (MIC.sens + 1) % 3; try { localStorage.setItem('lcSens', MIC.sens); } catch (e) {} } }
+  else if (i === 4) { view.showRoom = !view.showRoom; applyRoomView(); }
+  else if (i === 5) { if (room.scan) { view.scan = !view.scan; applyRoomView(); } else setMsg('No scan mesh from your Quest yet: hiding behind the furniture boxes.'); }
+  else if (i === 100) bookTheme = (bookTheme + THEMES.length - 1) % THEMES.length;
+  else if (i === 101) bookTheme = (bookTheme + 1) % THEMES.length;
+  else if (i === 102) panel.page = 'main';
+  else if (i >= 200) { const d = CREATURES.filter((d) => d.theme === THEMES[bookTheme].id)[i - 200]; if (d && d.live) toggleTick(d.id); }
+  drawPanel(); drawBook();
+}
+
+/* ---------- XR inputs: point with the other hand (or controller) and pinch / trigger ---------- */
+const inputs = [];
+for (let i = 0; i < 2; i++) {
+  const ctl = renderer.xr.getController(i), grip = renderer.xr.getControllerGrip(i), hand = renderer.xr.getHand(i);
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(), new V3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0xf1efe4, transparent: true, opacity: .5 }));
+  line.scale.z = 0.6; ctl.add(line); scene.add(ctl, grip, hand);
+  const inp = { i, ctl, grip, hand, line, src: null, btn: [] }; inputs.push(inp);
+  ctl.addEventListener('connected', (e) => { inp.src = e.data; });
+  ctl.addEventListener('disconnected', () => { inp.src = null; });
+  ctl.addEventListener('selectstart', () => { audioInit(); if (!pmesh.visible) return; const h = aim(inp).intersectObject(pmesh)[0]; if (h) pressPanel(panelHit(h.uv)); });
+}
+const isHand = (inp) => !!(inp.src && inp.src.hand);
+const caster = new THREE.Raycaster(), tmpQ = new THREE.Quaternion();
+function aim(inp) { inp.ctl.updateMatrixWorld(); tmpQ.setFromRotationMatrix(inp.ctl.matrixWorld); caster.ray.origin.setFromMatrixPosition(inp.ctl.matrixWorld); caster.ray.direction.set(0, 0, -1).applyQuaternion(tmpQ); return caster; }
+
+/* ---------- XR session ---------- */
+async function startXR() {
+  audioInit();
+  if (!MIC.on && await micGranted()) micStart();   // already allowed: no prompt
+  try {
+    const s = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'plane-detection', 'mesh-detection'] });
+    renderer.xr.setReferenceSpaceType('local-floor');
+    await renderer.xr.setSession(s);
+    st.xr = 'mr'; st.needsStart = true;
+    scene.background = null; preview.visible = false; clearCrowd(); setRoom([], null, [], null); room.ready = false;
+    s.addEventListener('end', () => {
+      st.xr = null; scene.background = BG; preview.visible = true; pmesh.visible = false; panel.page = 'main';
+      clearCrowd(); mockRoom(); st.spawnAt = 0; setMsg(previewHelp());
+    });
+  } catch (e) { setMsg('Could not start MR: ' + e.message); }
+}
+function firstXRFrame(now) {
+  const p = head(); room.c = [p.x, p.z]; room.R = 3; st.t0 = now; st.roomAt = 0; st.roomSig = ''; st.roomTold = false; st.spawnAt = now + 1500;
+  pmesh.visible = true;
+  setMsg('Reading your room… Creatures hide behind your real furniture. Make a loud noise and they all run for cover.');
+}
+function roomTick(frame, now) {
+  if (now < st.roomAt) return; st.roomAt = now + 2000;   // the Quest can refine the room while you play
+  let r; try { r = readRoom(frame, renderer.xr.getReferenceSpace()); } catch (e) { return; }
+  if (r.sig !== st.roomSig) { st.roomSig = r.sig; setRoom(r.items, r.floor, r.geos, r.scanGeo); }
+  if (!room.ready && (r.items.length || now - st.t0 > 5000)) {
+    room.ready = true;
+    setMsg(r.items.length ? `Found ${r.items.length} things to hide behind. Look around… (left wrist: menu)` : 'No furniture found: set up your space in the Quest settings (Physical space) so they have somewhere to hide.');
+  }
+}
+
+/* ---------- loop ---------- */
+const clock = new THREE.Clock(); let hoverPanel = -1, meterAt = 0;
+renderer.setAnimationLoop((now, frame) => {
+  const dt = Math.min(0.05, clock.getDelta()), t = now / 1000;
+  if (frame && st.needsStart) { st.needsStart = false; firstXRFrame(now); }
+  if (frame) {
+    roomTick(frame, now);
+    for (const inp of inputs) {   // A / X: book, B / Y: shoo
+      const gp = inp.src && inp.src.gamepad; if (!gp) continue;
+      [4, 5].forEach((b) => { const d = gp.buttons[b] && gp.buttons[b].pressed; if (d && !inp.btn[b]) { if (b === 4) { panel.page = panel.page === 'book' ? 'main' : 'book'; drawPanel(); } else scareAll(); } inp.btn[b] = d; });
+    }
+    // the wrist panel floats above the left hand (or controller), facing you
+    const L = inputs.find((x) => x.src && x.src.handedness === 'left') || inputs.find((x) => x.src);
+    if (L) { const a = isHand(L) ? L.hand.joints['wrist'] : L.grip; if (a) { a.updateMatrixWorld(); const ap = a.getWorldPosition(new V3()); pmesh.position.copy(ap).add(new V3(0, 0.12, 0)); pmesh.lookAt(head()); } }
+    let hv = -1;
+    for (const inp of inputs) { inp.line.visible = !!inp.src && inp !== L; if (!inp.src || inp === L) continue; const h = aim(inp).intersectObject(pmesh)[0]; if (h) hv = panelHit(h.uv); }
+    if (hv !== hoverPanel) { hoverPanel = panel.hover = hv; drawPanel(); }
+  }
+  micTick(dt, now);
+  if (MIC.on && pmesh.visible && panel.page === 'main' && now > meterAt) { meterAt = now + 100; drawPanel(); }
+  tickSpawns(now);
+  for (const c of [...crowd]) if (!c.gone) tickCreature(c, dt, t);
+  listenerTick();
+  flash = Math.max(0, flash - dt * 2);
+  if (!renderer.xr.isPresenting) orbit.update();
+  renderer.render(scene, camera);
+});
+
+/* ---------- page ---------- */
+function previewHelp() { return navigator.xr ? 'Preview room: drag to look around. Stare at a creature and it runs off. On the Quest: allow the mic, then Enter MR.' : 'Preview room: drag to look around. Stare at a creature and it runs off. Open this link in the Quest browser for MR.'; }
+$('bMR').onclick = startXR;
+$('bMic').onclick = () => micStart();
+$('bShoo').onclick = () => { audioInit(); scareAll(); };
+$('bBook').onclick = () => { const b = $('book'); b.hidden = !b.hidden; $('bBook').classList.toggle('on', !b.hidden); drawBook(); };
+$('bRoom').onclick = () => { view.showRoom = !view.showRoom; applyRoomView(); };
+renderer.domElement.addEventListener('pointerdown', audioInit);
+if (navigator.xr) navigator.xr.isSessionSupported('immersive-ar').then((ok) => $('bMR').hidden = !ok).catch(() => {});
+micGranted().then((ok) => { if (ok) { $('bMic').textContent = 'Mic allowed'; } });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+mockRoom(); drawBook(); drawPanel(); setMsg(previewHelp());
+window.LC = { st, room, crowd, spawn, scareAll, readRoom, setRoom, hideSpot, peekSpot, seen, MIC, ticks, pressPanel, panel, view, CREATURES, camera, orbit };   // test hook
+console.log('Little Creatures ' + VERSION);
+</script>
+</body>
+</html>
