@@ -3,7 +3,7 @@
 A mixed-reality hide-and-seek for Meta Quest (WebXR, runs in the Quest browser). Little creatures live in your real room: they hide
 behind your actual furniture, peek round the sides, scamper from one hiding place to another, and dive for cover when you make a noise.
 
-## Playing (v0.1)
+## Playing (v0.1.1)
 1. Do your **Space Setup** on the Quest (Settings › Physical space) with the sofa, shelves and tables marked. That's where they hide.
 2. Open the page in the Quest browser, press **1. Allow mic**, then **2. Enter MR**.
 3. Look around. Creatures hide behind your real furniture (the furniture hides them, so they disappear behind your actual sofa),
@@ -14,7 +14,7 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
    - **BOOK**: the collection book. Tick off what you've seen; ◀ ▶ changes theme. Ticks stay on the headset.
    - **SHOO!**: scare them without a noise (also **B / Y** on the controllers). **A / X** opens and closes the book.
    - **MIC**: how loud a noise has to be (LOW / MED / HIGH). The bar is the room's noise; the red mark is the scare level.
-   - **ROOM**: show the shapes they hide behind (green wireframe), to check your space setup.
+   - **ROOM**: show the shapes they hide behind (green wireframe), and what the Quest shared (meshes, planes, scan, hiding places), to check your space setup.
    - **HIDE BY**: the furniture boxes, or the Quest's scanned mesh of the room (if it has one).
    - **EXIT**.
 
