@@ -48,7 +48,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { THEMES, CREATURES, RARITY, buildCreature, animateCreature } from './lib/creatures.js';
 
-const VERSION = 'v0.1.2';
+const VERSION = 'v0.2';
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -141,10 +141,12 @@ function setRoom(items, floor, geos, scanGeo, walls) {
   if (scanGeo) { const m = new THREE.Mesh(scanGeo, OCC_MAT); m.position.y = -0.03; m.userData.scan = true; occGroup.add(m); room.scan = m; }   // a little low, so it doesn't swallow feet
   occGroup.children.forEach((m) => m.renderOrder = -1);
   logic.updateMatrixWorld(true);
+  buildRoomMarks();
   applyRoomView();
 }
 function applyRoomView() {
   occGroup.visible = !!st.xr || view.showRoom;   // in the preview the furniture you see already hides them
+  marks.visible = view.showRoom;
   for (const m of occGroup.children) {
     const isScan = !!m.userData.scan;
     m.visible = isScan ? view.scan : !view.scan || !room.scan;   // the scan replaces the boxes when it's on
@@ -158,7 +160,7 @@ function applyRoomView() {
 // standing inside counts as furniture. In v0.1 an unrecognised scan became one giant "sofa" filling the room: nowhere for anyone to stand
 function readRoom(frame, ref, me) {
   const items = [], geos = [], m = new THREE.Matrix4(), v = new V3(), lab = (o) => String(o.semanticLabel || '').toLowerCase();
-  let floor = null, scanGeo = null, nPl = 0, nMs = 0; const seenL = [], skipped = [], walls = [];
+  let floor = null, scanGeo = null, scanPos = null, scanIdx = null, nPl = 0, nMs = 0; const seenL = [], skipped = [], walls = [];
   const around = (h) => me && h.length > 2 && hullDist(h, me[0], me[1]) < 0;   // the player is standing inside it: can't be furniture
   if (frame.detectedMeshes) for (const ms of frame.detectedMeshes) {
     const L = lab(ms), pose = frame.getPose(ms.meshSpace, ref); if (!pose || !ms.vertices) continue;
@@ -170,7 +172,7 @@ function readRoom(frame, ref, me) {
     const span = Math.max(x1 - x0, z1 - z0), nv = V.length / 3;
     seenL.push(L || '(no label)');
     if (L.includes('global') || nv > 200 || span > 3.5) {   // the room scan
-      if (ms.indices) { scanGeo = new THREE.BufferGeometry(); scanGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); scanGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(ms.indices), 1)); }
+      if (ms.indices) { scanPos = pos; scanIdx = ms.indices; scanGeo = new THREE.BufferGeometry(); scanGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); scanGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(ms.indices), 1)); }
       continue;
     }
     if (L === 'floor' || L === 'ceiling' || pts.length < 3) continue;
@@ -199,10 +201,57 @@ function readRoom(frame, ref, me) {
     const it = makeItem(L, h, y); if (items.some((o) => hullDist(o.hull, it.c[0], it.c[1]) < 0)) continue;   // already have it as a volume
     items.push(it); geos.push(it.table ? prism(h, y - 0.05, y) : prism(h, 0, y));
   }
+  let nLump = 0;
+  if (scanPos) for (const h of scanLumps(scanPos, scanIdx, items, walls, floor, me)) { const it = makeItem('scanned lump', h.hull, h.y1); items.push(it); geos.push(prism(h.hull, 0, h.y1)); nLump++; }
   const hides = items.filter((it) => it.hide).map((it) => it.label || '?');
   const report = `Quest gave ${nMs} meshes${seenL.length ? ' (' + tally(seenL) + ')' : ''}, ${nPl} planes (${walls.length} walls), floor: ${floor ? 'yes' : 'no'}. Scan: ${scanGeo ? 'yes' : 'no'}. ` +
     `Hiding places: ${hides.length ? tally(hides) : 'none'}${skipped.length ? '. Ignored (you were inside it): ' + tally(skipped) : ''}.`;
-  return { items, floor, geos, scanGeo, walls, report, sig: nMs + '/' + nPl + '/' + items.length + '/' + walls.length + '/' + (scanGeo ? scanGeo.attributes.position.count : 0) };
+  return { items, floor, geos, scanGeo, walls, report, sig: nMs + '/' + nPl + '/' + items.length + '/' + walls.length + '/' + (scanGeo ? scanGeo.attributes.position.count : 0) + '/' + nLump };
+}
+// v0.2 lumps in the room scan: things the Quest scanned but nobody marked as furniture in Space Setup (a foot stool, a box, a bag)
+// become hiding places too. The scan is sampled onto a 10 cm grid of heights; a patch of cells 18 cm to 1.3 m high, clear of the walls
+// and of the marked furniture, is a lump. Anything reaching above 1.4 m is a wall (or a tall cupboard) and doesn't count
+const LUMP = { C: 0.1, sig: '', cells: null };
+function scanCells(pos, idx) {
+  const sig = pos.length + '/' + idx.length + '/' + (pos[0] || 0).toFixed(3);
+  if (LUMP.sig === sig) return LUMP.cells;
+  const C = LUMP.C, cells = new Map();
+  const put = (x, y, z) => { const i = Math.floor(x / C), j = Math.floor(z / C), k = i * 100003 + j; let c = cells.get(k); if (!c) cells.set(k, c = { i, j, top: 0, tall: false }); if (y > 1.4) c.tall = true; else if (y > c.top) c.top = y; };
+  for (let t = 0; t + 2 < idx.length; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, d = idx[t + 2] * 3;
+    const ax = pos[a], ay = pos[a + 1], az = pos[a + 2], bx = pos[b], by = pos[b + 1], bz = pos[b + 2], cx = pos[d], cy = pos[d + 1], cz = pos[d + 2];
+    if (Math.min(ay, by, cy) > 1.5) continue;   // the ceiling and the tops of walls
+    const L = Math.max(Math.hypot(bx - ax, by - ay, bz - az), Math.hypot(cx - bx, cy - by, cz - bz), Math.hypot(ax - cx, ay - cy, az - cz)), n = Math.min(60, Math.max(1, Math.ceil(L / 0.05)));
+    for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) { const p = u / n, q = v / n, r = 1 - p - q; put(ax * r + bx * p + cx * q, ay * r + by * p + cy * q, az * r + bz * p + cz * q); }
+  }
+  LUMP.sig = sig; LUMP.cells = cells; return cells;
+}
+function scanLumps(pos, idx, items, walls, floor, me) {
+  const C = LUMP.C, cells = scanCells(pos, idx), ok = new Map();
+  for (const [k, c] of cells) {
+    if (c.tall || c.top < 0.18 || c.top > 1.3) continue;
+    const x = (c.i + 0.5) * C, z = (c.j + 0.5) * C;
+    if (floor && (!inPoly(floor, x, z) || polyEdgeDist(floor, x, z) < 0.15)) continue;
+    if (walls.some((w) => segDist(w, x, z) < 0.2)) continue;
+    if (items.some((it) => hullDist(it.hull, x, z) < 0.12)) continue;   // already marked furniture
+    ok.set(k, c);
+  }
+  const out = [], done = new Set();
+  for (const [k0, c0] of ok) {
+    if (done.has(k0)) continue;
+    const comp = [], q = [c0]; done.add(k0);
+    while (q.length) {
+      const c = q.pop(); comp.push(c);
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const k = (c.i + di) * 100003 + (c.j + dj), n = ok.get(k); if (n && !done.has(k)) { done.add(k); q.push(n); } }
+    }
+    if (comp.length < 4 || comp.length > 350) continue;   // a speck of noise, or something far too big to be one thing
+    const pts = []; for (const c of comp) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) pts.push([(c.i + a) * C, (c.j + b) * C]);
+    const h = hull(pts); if (h.length < 3) continue;
+    if (me && hullDist(h, me[0], me[1]) < 0) continue;
+    const tops = comp.map((c) => c.top).sort((a, b) => a - b);
+    out.push({ hull: h, y1: tops[Math.floor(0.8 * (tops.length - 1))] });
+  }
+  return out;
 }
 function tally(a) { const n = {}; for (const x of a) n[x] = (n[x] || 0) + 1; return Object.entries(n).map(([k, c]) => c > 1 ? k + ' ×' + c : k).join(', '); }
 
@@ -227,6 +276,49 @@ function mockRoom() {
   for (const w of walls) geos.push(fan(w));
   setRoom(items, [[-W, -W], [W, -W], [W, W], [-W, W]], geos, null, [[-W, -W, W, -W]]);
   room.ready = true;
+}
+
+/* ---------- room view markers (ROOM shown): what they hide behind, and where each creature calls home ----------
+   orange outline + name: a hiding place; grey: furniture too low or small to hide behind (or a table).
+   Each creature: a ring at its hiding place and a line to it. Green: it's at home; orange: out and about; red: running home scared.
+   The rings jump when a noise (or SHOO) is heard */
+const marks = new THREE.Group(); marks.visible = false; scene.add(marks);
+const roomMarks = new THREE.Group(); marks.add(roomMarks);
+const MK = { hide: 0xffa040, no: 0x9aa39a, home: 0x8cc152, out: 0xffa040, flee: 0xff4a3a };
+const mkLine = (c) => new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0.95, depthTest: false });
+function labelSprite(text, col) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96; const g = cv.getContext('2d');
+  g.font = '800 44px system-ui'; const w = Math.min(500, g.measureText(text).width + 40);
+  g.fillStyle = 'rgba(15,22,18,.85)'; g.beginPath(); g.roundRect((512 - w) / 2, 14, w, 68, 18); g.fill();
+  g.fillStyle = col; g.textAlign = 'center'; g.fillText(text, 256, 63);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false }));
+  sp.scale.set(0.4, 0.075, 1); sp.renderOrder = 60; return sp;
+}
+function buildRoomMarks() {
+  for (const o of [...roomMarks.children]) { roomMarks.remove(o); o.geometry && o.geometry.dispose(); o.material && o.material.map && o.material.map.dispose(); }
+  for (const it of room.items) {
+    const col = it.hide ? MK.hide : MK.no, mat = mkLine(col);
+    for (const y of it.table ? [it.y1] : [0.01, it.y1]) {
+      const ln = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(it.hull.map((p) => new V3(p[0], y, p[1]))), mat); ln.renderOrder = 55; roomMarks.add(ln);
+    }
+    const sp = labelSprite((it.label || '?') + (it.hide ? '' : it.table ? ' (top only)' : ' (too small)'), it.hide ? '#ffb060' : '#c0c8c0');
+    sp.position.set(it.c[0], it.y1 + 0.1, it.c[1]); roomMarks.add(sp);
+  }
+}
+const RING = new THREE.RingGeometry(0.055, 0.075, 28).rotateX(-Math.PI / 2);
+function addMark(c) {
+  const ring = new THREE.Mesh(RING, new THREE.MeshBasicMaterial({ color: MK.home, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide }));
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(), new V3()]), mkLine(MK.home));
+  ring.renderOrder = line.renderOrder = 56; marks.add(ring, line); c.mk = { ring, line };
+}
+function dropMark(c) { if (!c.mk) return; marks.remove(c.mk.ring, c.mk.line); c.mk.line.geometry.dispose(); c.mk.ring.material.dispose(); c.mk.line.material.dispose(); c.mk = null; }
+function tickMark(c) {
+  if (!c.mk || !marks.visible) return;
+  const h = c.home || c.pos, atHome = !c.path.length && c.state === 'hidden', col = c.state === 'flee' ? MK.flee : atHome ? MK.home : MK.out;
+  const { ring, line } = c.mk; ring.position.set(h.x, (h.y || 0) + 0.01, h.z); ring.scale.setScalar(1 + flash * 1.2 + (c.def.flies ? 0.3 : 0));
+  ring.material.color.setHex(col); line.material.color.setHex(col);
+  const a = line.geometry.attributes.position; a.setXYZ(0, c.pos.x, c.pos.y + c.def.size * 0.5, c.pos.z); a.setXYZ(1, h.x, (h.y || 0) + 0.01, h.z); a.needsUpdate = true;
+  line.visible = Math.hypot(c.pos.x - h.x, c.pos.z - h.z) > 0.04;
 }
 
 /* ---------- where the player is ---------- */
@@ -359,10 +451,10 @@ function spawn(def) {
     for (const k of [1.6, 1.2, 0.8, 0.5]) { const x = P.x + d.x / L * k, z = P.z + d.z / L * k; s = { x, y: def.flies ? 1.1 : 0, z, it: null }; if (inRoom(x, z, 0.1)) break; }
     st.stuck = (st.stuck || 0) + 1;
   }
-  c.pos.set(s.x, s.y, s.z); c.ty = s.y; c.item = s.it;
-  scene.add(v.root, v.shadow); crowd.push(c); return c;
+  c.pos.set(s.x, s.y, s.z); c.ty = s.y; c.item = s.it; c.home = { x: s.x, y: s.y, z: s.z };
+  scene.add(v.root, v.shadow); addMark(c); crowd.push(c); return c;
 }
-function despawn(c) { c.gone = true; scene.remove(c.v.root, c.v.shadow); crowd.splice(crowd.indexOf(c), 1); }
+function despawn(c) { c.gone = true; dropMark(c); scene.remove(c.v.root, c.v.shadow); crowd.splice(crowd.indexOf(c), 1); }
 function clearCrowd() { while (crowd.length) despawn(crowd[0]); }
 function go(c, spot, speed, state) {
   if (!spot) return false;
@@ -372,7 +464,8 @@ function go(c, spot, speed, state) {
 }
 function goHide(c, speed, state, exclude) {
   const s = hideSpot(c, exclude); if (!s) return false;
-  c.item = s.it; return go(c, s, speed, state);
+  if (!go(c, s, speed, state)) return false;
+  c.item = s.it; c.home = { x: s.x, y: s.y, z: s.z }; return true;
 }
 function flee(c) {
   chirp(c, 1); c.watch = 0;
@@ -434,6 +527,7 @@ function tickCreature(c, dt, t) {
   c.grow = Math.min(1, c.grow + dt * 2);
   const R = c.v.root; R.position.copy(c.pos); R.rotation.set(0, c.yaw, 0); R.scale.setScalar(c.grow * (1 + (c.state === 'peeking' ? Math.sin(t * 2) * 0.01 : 0)));
   animateCreature(c.v, c.def, c.k, t, dt, move);
+  tickMark(c);
   const sh = c.v.shadow; sh.position.set(c.pos.x, 0.002, c.pos.z);
   sh.material.opacity = 0.28 * clamp(1 - c.pos.y / 1.5, 0.15, 1); sh.scale.setScalar(c.grow * (1 + c.pos.y * 0.6));
 }
@@ -677,7 +771,7 @@ if (navigator.xr) navigator.xr.isSessionSupported('immersive-ar').then((ok) => $
 micGranted().then((ok) => { if (ok) { $('bMic').textContent = 'Mic allowed'; } });
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 mockRoom(); drawBook(); drawPanel(); setMsg(previewHelp());
-window.LC = { st, head, headDir, room, crowd, spawn, scareAll, readRoom, setRoom, hideSpot, peekSpot, seen, MIC, ticks, pressPanel, panel, view, CREATURES, camera, orbit };   // test hook
+window.LC = { marks, scanLumps, st, head, headDir, room, crowd, spawn, scareAll, readRoom, setRoom, hideSpot, peekSpot, seen, MIC, ticks, pressPanel, panel, view, CREATURES, camera, orbit };   // test hook
 console.log('Little Creatures ' + VERSION);
 </script>
 </body>

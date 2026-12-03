@@ -3,7 +3,7 @@
 A mixed-reality hide-and-seek for Meta Quest (WebXR, runs in the Quest browser). Little creatures live in your real room: they hide
 behind your actual furniture, peek round the sides, scamper from one hiding place to another, and dive for cover when you make a noise.
 
-## Playing (v0.1.2)
+## Playing (v0.2)
 1. Do your **Space Setup** on the Quest (Settings › Physical space) with the sofa, shelves and tables marked. That's where they hide.
 2. Open the page in the Quest browser, press **1. Allow mic**, then **2. Enter MR**.
 3. Look around. Creatures hide behind your real furniture (the furniture hides them, so they disappear behind your actual sofa),
@@ -15,6 +15,8 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
    - **SHOO!**: scare them without a noise (also **B / Y** on the controllers). **A / X** opens and closes the book.
    - **MIC**: how loud a noise has to be (LOW / MED / HIGH). The bar is the room's noise; the red mark is the scare level.
    - **ROOM**: show the shapes they hide behind (green wireframe), and what the Quest shared (meshes, planes, scan, hiding places), to check your space setup.
+     Hiding places get an orange outline and their name (grey: too small, or a table). Each creature has a ring at its hiding place
+     and a line to it: **green** at home, **orange** out and about, **red** running home scared. The rings jump when a noise is heard.
    - **HIDE BY**: the furniture boxes, or the Quest's scanned mesh of the room (if it has one).
    - **EXIT**.
 
@@ -40,6 +42,9 @@ Up to 4 are out at a time; each one wanders off after a minute or two (while hid
   Tables are only their top (you can see under a table, so nobody hides behind one). The same shapes are ray-cast from your head to work
   out what you can see: hiding places are spots behind furniture that you can't see; peeking spots are round the side, just far enough out
   to be seen. Routes go round furniture. Walls (vertical planes reaching the floor) are lines nobody crosses: a spot only counts if it's clear of the walls and on your side of them, and routes through a wall are refused.
+- Unmarked things (v0.2): if the Quest shares its room scan, the scan is sampled onto a 10 cm height grid. A patch 18 cm to 1.3 m high,
+  clear of the walls and of the marked furniture, becomes a "scanned lump" hiding place (a foot stool, a box, a bag). The scan is only
+  what Space Setup captured: the Quest doesn't refine it live, so re-run Space Setup (or add the item as furniture) to pick up new things.
 - Noise: the mic level against a slowly-adapting room baseline; a jump above it (by the MIC setting) scares everyone. Their own squeaks
   are ignored. Squeaks are positioned in 3D, so you can hear one behind you.
 - `lib/creatures.js`: the catalogue (themes, creatures, rarity, favourite hiding places) and the creatures, built from simple shapes.
