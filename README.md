@@ -3,14 +3,19 @@
 A mixed-reality hide-and-seek for Meta Quest (WebXR, runs in the Quest browser). Little creatures live in your real room: they hide
 behind your actual furniture, peek round the sides, scamper from one hiding place to another, and dive for cover when you make a noise.
 
-## Playing (v0.2)
+## Playing (v0.3)
 1. Do your **Space Setup** on the Quest (Settings › Physical space) with the sofa, shelves and tables marked. That's where they hide.
 2. Open the page in the Quest browser, press **1. Allow mic**, then **2. Enter MR**.
 3. Look around. Creatures hide behind your real furniture (the furniture hides them, so they disappear behind your actual sofa),
    peek out, wander into the open and dash across the room.
-4. **Stare at one** for a second or so and it gets shy and runs off.
-5. **Make a loud noise** (a clap, a shout) and they all run for cover, then slowly emerge again.
-6. **Left wrist menu** (point with the other hand and pinch, or trigger):
+4. **Doorways** open in your walls and floor for a while, then close: troll caves, mossling burrows and pixie rings. Creatures
+   come out of them, and a scared one may summon one right next to it and dive in (a troll sometimes digs a hole and drops down it).
+   If a doorway closes with a creature inside, it has moved on.
+5. **Poke one**: point at it and pull the trigger (or pinch). It squeals, jumps and runs. In the preview, tap it.
+6. **Footprints**: walkers leave little prints that fade over 5 seconds, so you can follow one behind the sofa.
+7. **Stare at one** for a second or so and it gets shy and runs off.
+8. **Make a loud noise** (a clap, a shout) and they all run for cover, then slowly emerge again.
+9. **Left wrist menu** (point with the other hand and pinch, or trigger):
    - **BOOK**: the collection book. Tick off what you've seen; ◀ ▶ changes theme. Ticks stay on the headset.
    - **SHOO!**: scare them without a noise (also **B / Y** on the controllers). **A / X** opens and closes the book.
    - **MIC**: how loud a noise has to be (LOW / MED / HIGH). The bar is the room's noise; the red mark is the scare level.
@@ -23,15 +28,15 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
 On a phone or PC it opens a preview living room with the same creatures (drag to look around; Book and Shoo! on the page).
 
 ## Creatures
-| Theme | Creature | Rarity | Likes to hide | Status |
-|---|---|---|---|---|
-| Fantasy Forest | Mossling | ★ Common | Behind the sofa | v0.1 |
-| Fantasy Forest | Bramble Troll | ★★ Uncommon | By bookshelves and cupboards | v0.1 |
-| Fantasy Forest | Glimmer Pixie (flies) | ★★★ Rare | Up high, by shelves and lamps | v0.1 |
-| Fantasy Forest | Dewdrop Fairy | ★★★★ Legendary | Among the houseplants | planned |
-| Real Forest | Bumblebee, Robin, Red Squirrel, Hedgehog | | | planned |
-| Yokai | Kodama, Tanuki, Kitsune, Kasa-obake | | | planned |
-| Mini Farm | Chick, Piglet, Lamb, Calf | | | planned |
+| Theme | Creature | Rarity | Likes to hide | Doorway | Status |
+|---|---|---|---|---|---|
+| Fantasy Forest | Mossling | ★ Common | Behind the sofa | Burrow in the floor | v0.1 |
+| Fantasy Forest | Bramble Troll | ★★ Uncommon | By bookshelves and cupboards | Rocky cave in a wall (or a hole) | v0.1 |
+| Fantasy Forest | Glimmer Pixie (flies) | ★★★ Rare | Up high, by shelves and lamps | Sparkly ring high on a wall | v0.1 |
+| Fantasy Forest | Dewdrop Fairy | ★★★★ Legendary | Among the houseplants | | planned |
+| Real Forest | Bumblebee, Robin, Red Squirrel, Hedgehog | | | | planned |
+| Yokai | Kodama, Tanuki, Kitsune, Kasa-obake | | | | planned |
+| Mini Farm | Chick, Piglet, Lamb, Calf | | | | planned |
 
 Rarity sets how often a creature turns up (weights in `RARITY`, `lib/creatures.js`); `max` caps how many of one kind are out at once.
 Up to 4 are out at a time; each one wanders off after a minute or two (while hidden) and a new one may take its place.
@@ -45,6 +50,10 @@ Up to 4 are out at a time; each one wanders off after a minute or two (while hid
 - Unmarked things (v0.2): if the Quest shares its room scan, the scan is sampled onto a 10 cm height grid. A patch 18 cm to 1.3 m high,
   clear of the walls and of the marked furniture, becomes a "scanned lump" hiding place (a foot stool, a box, a bag). The scan is only
   what Space Setup captured: the Quest doesn't refine it live, so re-run Space Setup (or add the item as furniture) to pick up new things.
+- Doorways (`lib/doors.js`, v0.3): each is a stencil hole. Its mask is drawn first and stops the invisible walls and floor hiding
+  anything there, and a dark tunnel behind the wall (or under the floor) shows through, so a creature really goes into your wall.
+  They sit on the walls from Space Setup (not doors or windows), clear of furniture. Up to 2 open on their own; scared creatures can
+  summon more. A creature's `doors` list in `lib/creatures.js` says which kinds it uses.
 - Noise: the mic level against a slowly-adapting room baseline; a jump above it (by the MIC setting) scares everyone. Their own squeaks
   are ignored. Squeaks are positioned in 3D, so you can hear one behind you.
 - `lib/creatures.js`: the catalogue (themes, creatures, rarity, favourite hiding places) and the creatures, built from simple shapes.
