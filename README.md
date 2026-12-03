@@ -3,7 +3,7 @@
 A mixed-reality hide-and-seek for Meta Quest (WebXR, runs in the Quest browser). Little creatures live in your real room: they hide
 behind your actual furniture, peek round the sides, scamper from one hiding place to another, and dive for cover when you make a noise.
 
-## Playing (v0.1.1)
+## Playing (v0.1.2)
 1. Do your **Space Setup** on the Quest (Settings › Physical space) with the sofa, shelves and tables marked. That's where they hide.
 2. Open the page in the Quest browser, press **1. Allow mic**, then **2. Enter MR**.
 3. Look around. Creatures hide behind your real furniture (the furniture hides them, so they disappear behind your actual sofa),
@@ -39,7 +39,7 @@ Up to 4 are out at a time; each one wanders off after a minute or two (while hid
   becomes a convex outline with a height. Walls and furniture are drawn as invisible depth-only shapes, so they hide creatures behind them.
   Tables are only their top (you can see under a table, so nobody hides behind one). The same shapes are ray-cast from your head to work
   out what you can see: hiding places are spots behind furniture that you can't see; peeking spots are round the side, just far enough out
-  to be seen. Routes go round furniture.
+  to be seen. Routes go round furniture. Walls (vertical planes reaching the floor) are lines nobody crosses: a spot only counts if it's clear of the walls and on your side of them, and routes through a wall are refused.
 - Noise: the mic level against a slowly-adapting room baseline; a jump above it (by the MIC setting) scares everyone. Their own squeaks
   are ignored. Squeaks are positioned in 3D, so you can hear one behind you.
 - `lib/creatures.js`: the catalogue (themes, creatures, rarity, favourite hiding places) and the creatures, built from simple shapes.

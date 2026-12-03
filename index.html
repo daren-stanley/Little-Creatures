@@ -48,7 +48,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { THEMES, CREATURES, RARITY, buildCreature, animateCreature } from './lib/creatures.js';
 
-const VERSION = 'v0.1.1';
+const VERSION = 'v0.1.2';
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -120,7 +120,7 @@ function fan(pts) {   // a flat polygon in world space
    items: furniture standing on the floor, as a convex outline (hull) and a top height (y1). Tables are only their top (you can see
    under them), so creatures don't hide behind them. Walls and furniture are invisible "occluders" in MR: they hide whatever is behind
    them, so a creature behind your real sofa really disappears. logic: the same shapes, used to work out what you can see */
-const room = { items: [], floor: null, c: [0, 0], R: 3, ready: false, scan: null };
+const room = { items: [], floor: null, walls: [], c: [0, 0], R: 3, ready: false, scan: null };   // walls: [ax, az, bx, bz] along the floor
 const OCC_MAT = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
 const SHOW_MAT = new THREE.MeshBasicMaterial({ color: 0x7fe0a0, wireframe: true, transparent: true, opacity: 0.35 });
 const occGroup = new THREE.Group(); scene.add(occGroup);
@@ -132,8 +132,8 @@ function makeItem(label, h, y1) {
   const isTable = /table|desk/.test(label);
   return { label, hull: h, c: [cx, cz], r, y1, table: isTable, hide: !isTable && y1 > 0.22 && r > 0.15 };
 }
-function setRoom(items, floor, geos, scanGeo) {
-  room.items = items; room.floor = floor && floor.length > 2 ? floor : null;
+function setRoom(items, floor, geos, scanGeo, walls) {
+  room.walls = walls || []; room.items = items; room.floor = floor && floor.length > 2 ? floor : null;
   for (const o of [...occGroup.children]) { occGroup.remove(o); o.geometry.dispose(); }
   for (const o of [...logic.children]) { logic.remove(o); }
   for (const g of geos) { occGroup.add(new THREE.Mesh(g, OCC_MAT)); logic.add(new THREE.Mesh(g)); }
@@ -158,7 +158,7 @@ function applyRoomView() {
 // standing inside counts as furniture. In v0.1 an unrecognised scan became one giant "sofa" filling the room: nowhere for anyone to stand
 function readRoom(frame, ref, me) {
   const items = [], geos = [], m = new THREE.Matrix4(), v = new V3(), lab = (o) => String(o.semanticLabel || '').toLowerCase();
-  let floor = null, scanGeo = null, nPl = 0, nMs = 0; const seenL = [], skipped = [];
+  let floor = null, scanGeo = null, nPl = 0, nMs = 0; const seenL = [], skipped = [], walls = [];
   const around = (h) => me && h.length > 2 && hullDist(h, me[0], me[1]) < 0;   // the player is standing inside it: can't be furniture
   if (frame.detectedMeshes) for (const ms of frame.detectedMeshes) {
     const L = lab(ms), pose = frame.getPose(ms.meshSpace, ref); if (!pose || !ms.vertices) continue;
@@ -185,7 +185,14 @@ function readRoom(frame, ref, me) {
     const pts = pl.polygon.map((q) => v.set(q.x, q.y, q.z).applyMatrix4(m).toArray());
     if (L === 'floor') { floor = pts.map((q) => [q[0], q[2]]); continue; }
     if (L === 'ceiling') continue;
-    if (pl.orientation === 'vertical') { geos.push(fan(pts)); continue; }   // walls, doors, windows
+    if (pl.orientation === 'vertical') {   // walls, doors, windows: they hide things, and (if they come down to the floor) nobody walks through them
+      geos.push(fan(pts));
+      if (Math.min(...pts.map((q) => q[1])) < 0.3) {   // the two points furthest apart: the wall's line along the floor
+        let a = pts[0], b = pts[0], best = -1; for (const p of pts) for (const q of pts) { const d = (p[0] - q[0]) ** 2 + (p[2] - q[2]) ** 2; if (d > best) { best = d; a = p; b = q; } }
+        if (best > 0.0025) walls.push([a[0], a[2], b[0], b[2]]);
+      }
+      continue;
+    }
     const y = pts.reduce((s, q) => s + q[1], 0) / pts.length; if (y < 0.1 || y > 1.6) continue;
     const h = hull(pts.map((q) => [q[0], q[2]])); if (h.length < 3) continue;
     if (around(h)) { skipped.push(L || '?'); continue; }
@@ -193,9 +200,9 @@ function readRoom(frame, ref, me) {
     items.push(it); geos.push(it.table ? prism(h, y - 0.05, y) : prism(h, 0, y));
   }
   const hides = items.filter((it) => it.hide).map((it) => it.label || '?');
-  const report = `Quest gave ${nMs} meshes${seenL.length ? ' (' + tally(seenL) + ')' : ''}, ${nPl} planes. Scan: ${scanGeo ? 'yes' : 'no'}. ` +
+  const report = `Quest gave ${nMs} meshes${seenL.length ? ' (' + tally(seenL) + ')' : ''}, ${nPl} planes (${walls.length} walls), floor: ${floor ? 'yes' : 'no'}. Scan: ${scanGeo ? 'yes' : 'no'}. ` +
     `Hiding places: ${hides.length ? tally(hides) : 'none'}${skipped.length ? '. Ignored (you were inside it): ' + tally(skipped) : ''}.`;
-  return { items, floor, geos, scanGeo, report, sig: nMs + '/' + nPl + '/' + items.length + '/' + (scanGeo ? scanGeo.attributes.position.count : 0) };
+  return { items, floor, geos, scanGeo, walls, report, sig: nMs + '/' + nPl + '/' + items.length + '/' + walls.length + '/' + (scanGeo ? scanGeo.attributes.position.count : 0) };
 }
 function tally(a) { const n = {}; for (const x of a) n[x] = (n[x] || 0) + 1; return Object.entries(n).map(([k, c]) => c > 1 ? k + ' ×' + c : k).join(', '); }
 
@@ -218,7 +225,7 @@ function mockRoom() {
   const W = 2.5, walls = [[[-W, 0, -W], [W, 0, -W], [W, 2.4, -W], [-W, 2.4, -W]]];
   const wm = new THREE.Mesh(new THREE.PlaneGeometry(5, 2.4), new THREE.MeshLambertMaterial({ color: 0xcfc6b0 })); wm.position.set(0, 1.2, -W); preview.add(wm);
   for (const w of walls) geos.push(fan(w));
-  setRoom(items, [[-W, -W], [W, -W], [W, W], [-W, W]], geos, null);
+  setRoom(items, [[-W, -W], [W, -W], [W, W], [-W, W]], geos, null, [[-W, -W, W, -W]]);
   room.ready = true;
 }
 
@@ -233,9 +240,23 @@ function seen(p) {   // can the player see this point? (nothing in the room in b
   ray.set(h, d.divideScalar(L)); ray.far = L - 0.02;
   return ray.intersectObjects(logic.children, false).length === 0;
 }
+// v0.1.2 walls: a spot is in the room only if it's clear of every wall and on your side of them (a straight line from you to it
+// crosses no wall). In v0.1.1 a spot behind a real wall counted as a great hiding place (you can't see it), so they walked into walls
+function segDist(w, x, z) { const ex = w[2] - w[0], ez = w[3] - w[1], L2 = ex * ex + ez * ez || 1, t = clamp(((x - w[0]) * ex + (z - w[1]) * ez) / L2, 0, 1); return Math.hypot(x - w[0] - ex * t, z - w[1] - ez * t); }
+function crosses(ax, az, bx, bz, w) {
+  const o = (px, pz, qx, qz, rx, rz) => Math.sign((qx - px) * (rz - pz) - (qz - pz) * (rx - px));
+  return o(ax, az, bx, bz, w[0], w[1]) !== o(ax, az, bx, bz, w[2], w[3]) && o(w[0], w[1], w[2], w[3], ax, az) !== o(w[0], w[1], w[2], w[3], bx, bz);
+}
+const throughWall = (ax, az, bx, bz) => room.walls.some((w) => crosses(ax, az, bx, bz, w));
 function inRoom(x, z, m = 0.12) {
-  if (room.floor) return inPoly(room.floor, x, z) && polyEdgeDist(room.floor, x, z) > m;
-  return Math.hypot(x - room.c[0], z - room.c[1]) < room.R - m;
+  if (room.floor) { if (!inPoly(room.floor, x, z) || polyEdgeDist(room.floor, x, z) <= m) return false; }
+  else if (Math.hypot(x - room.c[0], z - room.c[1]) >= room.R - m) return false;
+  if (!room.walls.length) return true;
+  for (const w of room.walls) if (segDist(w, x, z) <= m) return false;
+  const P = head(); return !throughWall(P.x, P.z, x, z);
+}
+function evictBeyondWalls() {   // the room changed (the Quest refined it): anyone now outside it slips away
+  const P = head(); for (const c of [...crowd]) if (throughWall(P.x, P.z, c.pos.x, c.pos.z)) despawn(c);
 }
 function free(x, z, c, y = 0) {   // somewhere it can stand (or fly)
   if (!inRoom(x, z)) return false;
@@ -335,7 +356,7 @@ function spawn(def) {
   let s = hideSpot(c, null, 3);
   if (!s) {   // nowhere free at all (the room looks full): stand in front of the player, so something always shows
     const P = head(), d = headDir(), L = Math.hypot(d.x, d.z) || 1;
-    s = { x: P.x + d.x / L * rnd(1, 1.8) + rnd(-0.4, 0.4), y: def.flies ? 1.1 : 0, z: P.z + d.z / L * rnd(1, 1.8) + rnd(-0.4, 0.4), it: null };
+    for (const k of [1.6, 1.2, 0.8, 0.5]) { const x = P.x + d.x / L * k, z = P.z + d.z / L * k; s = { x, y: def.flies ? 1.1 : 0, z, it: null }; if (inRoom(x, z, 0.1)) break; }
     st.stuck = (st.stuck || 0) + 1;
   }
   c.pos.set(s.x, s.y, s.z); c.ty = s.y; c.item = s.it;
@@ -345,7 +366,9 @@ function despawn(c) { c.gone = true; scene.remove(c.v.root, c.v.shadow); crowd.s
 function clearCrowd() { while (crowd.length) despawn(crowd[0]); }
 function go(c, spot, speed, state) {
   if (!spot) return false;
-  c.path = plan(c, [spot.x, spot.z]); c.ty = spot.y; c.spd = c.def.speed[speed]; c.state = state; c.dest = spot; return true;
+  const path = plan(c, [spot.x, spot.z]); let a = [c.pos.x, c.pos.z];
+  for (const w of path) { if (throughWall(a[0], a[1], w[0], w[1])) return false; a = w; }   // no walking through walls: pick something else
+  c.path = path; c.ty = spot.y; c.spd = c.def.speed[speed]; c.state = state; c.dest = spot; return true;
 }
 function goHide(c, speed, state, exclude) {
   const s = hideSpot(c, exclude); if (!s) return false;
@@ -607,7 +630,7 @@ function roomTick(frame, now) {
     return;
   }
   st.roomReport = r.report;
-  if (r.sig !== st.roomSig) { st.roomSig = r.sig; setRoom(r.items, r.floor, r.geos, r.scanGeo); if (room.ready && view.showRoom) setMsg(st.roomReport); }
+  if (r.sig !== st.roomSig) { st.roomSig = r.sig; setRoom(r.items, r.floor, r.geos, r.scanGeo, r.walls); evictBeyondWalls(); if (room.ready && view.showRoom) setMsg(st.roomReport); }
   if (!room.ready && (r.items.length || now - st.t0 > 5000)) {
     room.ready = true;
     setMsg(r.items.some((it) => it.hide) ? r.report + ' Look around… (left wrist: menu)' : r.report + ' Set up your space in the Quest settings (Physical space) so they have more places to hide.');
