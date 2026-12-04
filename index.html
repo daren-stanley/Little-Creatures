@@ -49,7 +49,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { THEMES, CREATURES, RARITY, buildCreature, animateCreature } from './lib/creatures.js';
 import { DOOR_KINDS, buildDoor, stencilHole } from './lib/doors.js';
 
-const VERSION = 'v0.3';
+const VERSION = 'v0.31';
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -455,8 +455,10 @@ function spawn(def) {
   c.lx = c.pos.x; c.lz = c.pos.z; c.walked = 0; c.foot = 1;
   let s = hideSpot(c, null, 3);
   // v0.3 half of them (and all of them when there's no furniture to hide behind) come out of one of their doorways
-  if (def.doors && (Math.random() < 0.5 || !s || !s.it)) {
-    const d = doors.find((d) => d.want === 1 && def.doors.includes(d.kind)) || openDoor(def.doors[Math.random() < 0.7 ? 0 : def.doors.length - 1]);
+  // v0.31 only wall doorways: holes in the floor are for escaping down, never for coming up
+  const outDoors = (def.doors || []).filter(wallDoor);
+  if (outDoors.length && (Math.random() < 0.5 || !s || !s.it)) {
+    const d = doors.find((d) => d.want === 1 && outDoors.includes(d.kind)) || openDoor(outDoors[Math.floor(Math.random() * outDoors.length)]);
     if (d) { scene.add(v.root, v.shadow); addMark(c); crowd.push(c); placeInDoor(c, d); c.t = rnd(1.5, 4); return c; }
   }
   if (!s) {   // nowhere free at all (the room looks full): stand in front of the player, so something always shows
@@ -490,8 +492,8 @@ function flee(c) {
 }
 // what to do next, when it has nothing to do
 function next(c) {
-  if (c.inDoor) {   // inside a doorway: come back out (or move on, if it's had its time or the doorway is closing)
-    if (c.life <= 0 || c.inDoor.want === 0) return despawn(c);
+  if (c.inDoor) {   // inside a doorway: come back out (or move on, if it's had its time, the doorway is closing, or it went down a hole)
+    if (c.life <= 0 || c.inDoor.want === 0 || !wallDoor(c.inDoor.kind)) return despawn(c);
     return doorMove(c, c.inDoor, -1, 'walk');
   }
   if (c.state === 'hidden') {
@@ -583,6 +585,7 @@ function tickSpawns(now) {
    Ambient ones open every so often (up to 2 at a time) and creatures come out of them. A scared creature may summon one on the nearest
    wall (or a hole in the floor) and dive in. Creatures inside a doorway come back out later; if it closes first, they've moved on */
 const doors = [];
+const wallDoor = (kind) => !!DOOR_KINDS[kind].wall;
 const DUMMY = { def: { size: 0.3, flies: false } };
 function wallList() {
   const ws = room.walls.filter((w) => !/door|window/.test(w.label || '')), pure = ws.filter((w) => /wall/.test(w.label || ''));
@@ -654,6 +657,7 @@ function doorMove(c, d, dir, speed) {   // dir 1: in, -1: out
 }
 function endDoorMove(c) {
   const m = c.dm; c.dm = null;
+  if (m.dir > 0 && !wallDoor(m.d.kind)) { m.d.life = Math.min(m.d.life, rnd(1, 2.5)); despawn(c); return; }   // v0.31 down the hole and away; it closes behind them
   if (m.dir > 0) { placeInDoor(c, m.d); c.t = c.scared ? rnd(7, 12) : rnd(4, 9); c.scared = false; }
   else { c.state = 'sniff'; c.t = rnd(2, 4); c.watch = 0; c.item = null; c.pos.copy(doorPoint(m.d, 0)); c.ty = m.d.y; c.lx = c.pos.x; c.lz = c.pos.z; }
 }
@@ -677,7 +681,7 @@ function tickDoors(dt, t, now) {
   // a new doorway every so often, of a kind the theme's creatures use
   if (room.ready && now > (st.doorAt || 0)) {
     st.doorAt = now + rnd(9000, 20000);
-    const kinds = [...new Set(CREATURES.filter((d) => d.live && d.theme === THEME && d.doors).map((d) => d.doors[0]))];
+    const kinds = [...new Set(CREATURES.filter((d) => d.live && d.theme === THEME && d.doors).flatMap((d) => d.doors.filter(wallDoor).slice(0, 1)))];   // floor holes only open for an escape
     if (kinds.length && doors.filter((d) => d.want === 1).length < 2) openDoor(kinds[Math.floor(Math.random() * kinds.length)]);
   }
   for (const d of [...doors]) {

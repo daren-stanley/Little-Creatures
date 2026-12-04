@@ -3,14 +3,15 @@
 A mixed-reality hide-and-seek for Meta Quest (WebXR, runs in the Quest browser). Little creatures live in your real room: they hide
 behind your actual furniture, peek round the sides, scamper from one hiding place to another, and dive for cover when you make a noise.
 
-## Playing (v0.3)
+## Playing (v0.31)
 1. Do your **Space Setup** on the Quest (Settings › Physical space) with the sofa, shelves and tables marked. That's where they hide.
 2. Open the page in the Quest browser, press **1. Allow mic**, then **2. Enter MR**.
 3. Look around. Creatures hide behind your real furniture (the furniture hides them, so they disappear behind your actual sofa),
    peek out, wander into the open and dash across the room.
-4. **Doorways** open in your walls and floor for a while, then close: troll caves, mossling burrows and pixie rings. Creatures
-   come out of them, and a scared one may summon one right next to it and dive in (a troll sometimes digs a hole and drops down it).
-   If a doorway closes with a creature inside, it has moved on.
+4. **Doorways** open in your walls for a while, then close: troll caves and pixie rings, each just big enough for its creature to
+   squeeze through. Creatures come out of them, and a scared one may summon one right next to it and dive in.
+   **Holes in the floor** are escape hatches only: a scared mossling (or a troll) digs one, drops down it and is gone, and the hole
+   closes behind it. Nothing ever climbs up out of the floor. If a doorway closes with a creature inside, it has moved on.
 5. **Poke one**: point at it and pull the trigger (or pinch). It squeals, jumps and runs. In the preview, tap it.
 6. **Footprints**: walkers leave little prints that fade over 5 seconds, so you can follow one behind the sofa.
 7. **Stare at one** for a second or so and it gets shy and runs off.
@@ -30,8 +31,8 @@ On a phone or PC it opens a preview living room with the same creatures (drag to
 ## Creatures
 | Theme | Creature | Rarity | Likes to hide | Doorway | Status |
 |---|---|---|---|---|---|
-| Fantasy Forest | Mossling | ★ Common | Behind the sofa | Burrow in the floor | v0.1 |
-| Fantasy Forest | Bramble Troll | ★★ Uncommon | By bookshelves and cupboards | Rocky cave in a wall (or a hole) | v0.1 |
+| Fantasy Forest | Mossling | ★ Common | Behind the sofa | Escapes down a burrow in the floor | v0.1 |
+| Fantasy Forest | Bramble Troll | ★★ Uncommon | By bookshelves and cupboards | Rocky cave in a wall (escapes down a hole) | v0.1 (smaller in v0.31) |
 | Fantasy Forest | Glimmer Pixie (flies) | ★★★ Rare | Up high, by shelves and lamps | Sparkly ring high on a wall | v0.1 |
 | Fantasy Forest | Dewdrop Fairy | ★★★★ Legendary | Among the houseplants | | planned |
 | Real Forest | Bumblebee, Robin, Red Squirrel, Hedgehog | | | | planned |
