@@ -3,7 +3,7 @@
 A mixed-reality hide-and-seek for Meta Quest (WebXR, runs in the Quest browser). Little creatures live in your real room: they hide
 behind your actual furniture, peek round the sides, scamper from one hiding place to another, and dive for cover when you make a noise.
 
-## Playing (v0.31)
+## Playing (v0.4)
 1. Do your **Space Setup** on the Quest (Settings › Physical space) with the sofa, shelves and tables marked. That's where they hide.
 2. Open the page in the Quest browser, press **1. Allow mic**, then **2. Enter MR**.
 3. Look around. Creatures hide behind your real furniture (the furniture hides them, so they disappear behind your actual sofa),
@@ -12,12 +12,14 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
    squeeze through. Creatures come out of them, and a scared one may summon one right next to it and dive in.
    **Holes in the floor** are escape hatches only: a scared mossling (or a troll) digs one, drops down it and is gone, and the hole
    closes behind it. Nothing ever climbs up out of the floor. If a doorway closes with a creature inside, it has moved on.
+   **Little wooden doors** (v0.4) are the forest folk's way in: elves, dwarves and gnomes open the door, step out, and it shuts behind them.
 5. **Poke one**: point at it and pull the trigger (or pinch). It squeals, jumps and runs. In the preview, tap it.
 6. **Footprints**: walkers leave little prints that fade over 5 seconds, so you can follow one behind the sofa.
 7. **Stare at one** for a second or so and it gets shy and runs off.
 8. **Make a loud noise** (a clap, a shout) and they all run for cover, then slowly emerge again.
 9. **Left wrist menu** (point with the other hand and pinch, or trigger):
-   - **BOOK**: the collection book. Tick off what you've seen; ◀ ▶ changes theme. Ticks stay on the headset.
+   - **BOOK**: the collection book. Tick off what you've seen; ◀ ▶ turns the page (Woodland, Elves, Dwarves, Gnomes, Wild things, then the
+     other themes). Every creature has its own tick. Ticks stay on the headset.
    - **SHOO!**: scare them without a noise (also **B / Y** on the controllers). **A / X** opens and closes the book.
    - **MIC**: how loud a noise has to be (LOW / MED / HIGH). The bar is the room's noise; the red mark is the scare level.
    - **ROOM**: show the shapes they hide behind (green wireframe), and what the Quest shared (meshes, planes, scan, hiding places), to check your space setup.
@@ -35,12 +37,17 @@ On a phone or PC it opens a preview living room with the same creatures (drag to
 | Fantasy Forest | Bramble Troll | ★★ Uncommon | By bookshelves and cupboards | Rocky cave in a wall (escapes down a hole) | v0.1 (smaller in v0.31) |
 | Fantasy Forest | Glimmer Pixie (flies) | ★★★ Rare | Up high, by shelves and lamps | Sparkly ring high on a wall | v0.1 |
 | Fantasy Forest | Dewdrop Fairy | ★★★★ Legendary | Among the houseplants | | planned |
+| Fantasy Forest | Dryad | ★★★ Rare | Among the houseplants | | v0.4 |
+| Fantasy Forest · Elves | Leafwhisper ★, Acorn ★, Berrycloak ★★, Mothwing ★★★, Starlight ★★★★ | | By plants, the sofa, lamps | Little wooden door | v0.4 |
+| Fantasy Forest · Dwarves | Lamplight Miner ★, Barkbeard Woodcutter ★, Mushroom Forager ★★, Emberforge Smith ★★, Lantern Keeper ★★★ | | By cupboards and shelves | Little wooden door | v0.4 |
+| Fantasy Forest · Gnomes | Redcap ★, Sunpatch ★, Mossbonnet ★★, Toadstool ★★, Nightcap ★★★ | | By plants and the bed | Wooden door (escape down a burrow) | v0.4 |
+| Fantasy Forest · Wild things | Puffball Bouncer ★, Conker Hob ★, Barkling ★★, Lantern Moth ★★ (flies), Will-o'-the-wisp ★★★ (flies) | | Various | Burrow (puffball, hob), ring (wisp) | v0.4 |
 | Real Forest | Bumblebee, Robin, Red Squirrel, Hedgehog | | | | planned |
 | Yokai | Kodama, Tanuki, Kitsune, Kasa-obake | | | | planned |
 | Mini Farm | Chick, Piglet, Lamb, Calf | | | | planned |
 
 Rarity sets how often a creature turns up (weights in `RARITY`, `lib/creatures.js`); `max` caps how many of one kind are out at once.
-Up to 4 are out at a time; each one wanders off after a minute or two (while hidden) and a new one may take its place.
+Up to 5 are out at a time; each one wanders off after a minute or two (while hidden) and a new one may take its place.
 
 ## How it works
 - `index.html`: the game. The room comes from the Quest's space setup (WebXR plane and mesh detection): furniture standing on the floor
@@ -57,4 +64,6 @@ Up to 4 are out at a time; each one wanders off after a minute or two (while hid
   summon more. A creature's `doors` list in `lib/creatures.js` says which kinds it uses.
 - Noise: the mic level against a slowly-adapting room baseline; a jump above it (by the MIC setting) scares everyone. Their own squeaks
   are ignored. Squeaks are positioned in 3D, so you can hear one behind you.
-- `lib/creatures.js`: the catalogue (themes, creatures, rarity, favourite hiding places) and the creatures, built from simple shapes.
+- `lib/creatures.js`: the catalogue (themes, book pages, creatures, rarity, favourite hiding places) and the first creatures, built from simple shapes.
+- `lib/forest.js` (v0.4): the elves, dwarves and gnomes (one shared little-person builder with an outfit each), the dryad and the wild things.
+- `mockups/`: renders creatures in a row for checking looks: `mockups/?set=elves|dwarves|gnomes|dryad|wild|lineup`, add `&i=N` for one close up.

@@ -8,7 +8,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { CREATURES, buildCreature } from '../lib/creatures.js';
-import { ELVES, DWARVES, GNOMES, BODIES, buildFolk, dryad } from './folk.js';
+import { ELVES, DWARVES, GNOMES, BODIES, buildFolk, dryad, wisp, moth, hob, barkling, puffball } from '../lib/forest.js';
 THREE.ColorManagement.enabled = false;
 const q = new URLSearchParams(location.search), set = q.get('set') || 'elves';
 const R = new THREE.WebGLRenderer({ antialias: true }); R.outputColorSpace = THREE.LinearSRGBColorSpace; R.setPixelRatio(2); R.setSize(innerWidth, innerHeight); document.body.prepend(R.domElement);
@@ -22,10 +22,11 @@ if (set === 'elves') { title = 'Elves'; sub = 'Five outfits · next to the Mossl
 if (set === 'dwarves') { title = 'Dwarves'; sub = 'Stocky, bearded, each with a trade'; row = [old('mossling'), ...DWARVES.map((e) => ({ v: buildFolk(e, BODIES.DWARF), name: e.name })), old('bramble')]; }
 if (set === 'gnomes') { title = 'Gnomes'; sub = 'The smallest folk, big hats'; row = [old('mossling'), ...GNOMES.map((e) => ({ v: buildFolk(e, BODIES.GNOME), name: e.name }))]; }
 if (set === 'dryad') { title = 'Miniature Dryad'; sub = 'A tiny tree spirit · with the Mossling and a Glimmer Pixie'; row = [old('mossling'), { v: dryad(), name: 'Dryad' }, old('pixie')]; }
+if (set === 'wild') { title = 'Wild things'; sub = 'Puffball · Conker Hob · Barkling · Lantern Moth · Will-o\'-the-wisp'; row = [old('mossling'), old('puffball'), old('hob'), old('barkling'), old('moth'), old('wisp')]; }
 if (set === 'lineup') { title = 'Everyone together'; sub = 'Gnome · Dwarf · Elf · Dryad · Mossling · Troll'; row = [{ v: buildFolk(GNOMES[0], BODIES.GNOME), name: 'Gnome' }, { v: buildFolk(DWARVES[0], BODIES.DWARF), name: 'Dwarf' }, { v: buildFolk(ELVES[0], BODIES.ELF), name: 'Elf' }, { v: dryad(), name: 'Dryad' }, old('mossling'), old('bramble')]; }
 const close = q.get('i') != null; if (close) { row = [row[+q.get('i')]]; yaw = +(q.get('yaw') || 0.3); }
 const gap = set === 'dryad' ? 0.12 : 0.105, W = (row.length - 1) * gap;
-row.forEach((r, i) => { r.v.root.position.set(i * gap - W / 2, r.v.root.userData.fly ? 0 : 0, 0); if (r.name === 'Glimmer Pixie') r.v.root.position.y = 0.07; r.v.root.rotation.y = yaw; S.add(r.v.root); if (r.v.shadow) { r.v.shadow.position.set(r.v.root.position.x, 0.002, 0); S.add(r.v.shadow); } if (!r.sub) r.sub = cm(r.v); });
+row.forEach((r, i) => { r.v.root.position.set(i * gap - W / 2, r.v.root.userData.fly ? 0 : 0, 0); if (['Glimmer Pixie', 'Lantern Moth', "Will-o'-the-wisp"].includes(r.name)) r.v.root.position.y = 0.07; r.v.root.rotation.y = yaw; S.add(r.v.root); if (r.v.shadow) { r.v.shadow.position.set(r.v.root.position.x, 0.002, 0); S.add(r.v.shadow); } if (!r.sub) r.sub = cm(r.v); });
 const cam = new THREE.PerspectiveCamera(close ? 22 : 26, innerWidth / innerHeight, 0.01, 10);
 const dist = close ? 0.55 : Math.max(0.5, W * 1.55 + 0.25);
 cam.position.set(0, close ? 0.12 : 0.16, dist); cam.lookAt(0, close ? 0.065 : 0.05, 0);
