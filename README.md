@@ -3,7 +3,7 @@
 A mixed-reality hide-and-seek for Meta Quest (WebXR, runs in the Quest browser). Little creatures live in your real room: they hide
 behind your actual furniture, peek round the sides, scamper from one hiding place to another, and dive for cover when you make a noise.
 
-## Playing (v0.4)
+## Playing (v0.5)
 1. Do your **Space Setup** on the Quest (Settings › Physical space) with the sofa, shelves and tables marked. That's where they hide.
 2. Open the page in the Quest browser, press **1. Allow mic**, then **2. Enter MR**.
 3. Look around. Creatures hide behind your real furniture (the furniture hides them, so they disappear behind your actual sofa),
@@ -18,8 +18,12 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
 7. **Stare at one** for a second or so and it gets shy and runs off.
 8. **Make a loud noise** (a clap, a shout) and they all run for cover, then slowly emerge again.
 9. **Left wrist menu** (point with the other hand and pinch, or trigger):
-   - **BOOK**: the collection book. Tick off what you've seen; ◀ ▶ turns the page (Woodland, Elves, Dwarves, Gnomes, Wild things, then the
-     other themes). Every creature has its own tick. Ticks stay on the headset.
+   - **BOOK** (v0.5): the collection book, an old fairy-tale book that opens in your left hand (the wrist menu steps aside).
+     **Swipe a page** across to turn it: touch the page with a fingertip of your other hand and slide, or point at it, pinch (or pull the
+     trigger) and drag. A flick of the right thumbstick, or tapping *turn over* / *turn back* in a bottom corner, turns a page too.
+     **Tap a creature's line** to tick it off: its portrait appears and a red tick goes in the box (tap again to untick). Unticked
+     creatures are silhouettes. Pages: a title page (how many you've found), Woodland, Elves, Dwarves, Gnomes, Wild things, the themes
+     still to come, and Notes. Tap **Close the book** (the leather tab under the spine) or press A / X to put it away. Ticks stay on the headset.
    - **SHOO!**: scare them without a noise (also **B / Y** on the controllers). **A / X** opens and closes the book.
    - **MIC**: how loud a noise has to be (LOW / MED / HIGH). The bar is the room's noise; the red mark is the scare level.
    - **ROOM**: show the shapes they hide behind (green wireframe), and what the Quest shared (meshes, planes, scan, hiding places), to check your space setup.
@@ -28,7 +32,8 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
    - **HIDE BY**: the furniture boxes, or the Quest's scanned mesh of the room (if it has one).
    - **EXIT**.
 
-On a phone or PC it opens a preview living room with the same creatures (drag to look around; Book and Shoo! on the page).
+On a phone or PC it opens a preview living room with the same creatures (drag to look around; Book and Shoo! on the page). In the preview
+the book opens in front of you: drag a page across to turn it, tap a line to tick it.
 
 ## Creatures
 | Theme | Creature | Rarity | Likes to hide | Doorway | Status |
@@ -66,4 +71,7 @@ Up to 5 are out at a time; each one wanders off after a minute or two (while hid
   are ignored. Squeaks are positioned in 3D, so you can hear one behind you.
 - `lib/creatures.js`: the catalogue (themes, book pages, creatures, rarity, favourite hiding places) and the first creatures, built from simple shapes.
 - `lib/forest.js` (v0.4): the elves, dwarves and gnomes (one shared little-person builder with an outfit each), the dryad and the wild things.
+- `lib/book.js` (v0.5): the collection book. Each page is drawn on a canvas (parchment, IM Fell type from jsDelivr, falling back to
+  Georgia); the creature portraits are rendered once when the page loads (never inside MR). Pages are bent planes hinged on the spine;
+  the turning leaf carries one page on its front and the next on its back.
 - `mockups/`: renders creatures in a row for checking looks: `mockups/?set=elves|dwarves|gnomes|dryad|wild|lineup`, add `&i=N` for one close up.

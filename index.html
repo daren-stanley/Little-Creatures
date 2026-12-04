@@ -16,17 +16,6 @@
   #bar button.xr { background: #5e9a35; }
   #bar button.on { background: #2f7a3a; }
   #bar button[hidden] { display: none; }
-  #book { position: fixed; left: 50%; top: 56px; transform: translateX(-50%); width: min(92vw, 420px); max-height: calc(100% - 150px); overflow: auto;
-    background: rgba(20,32,26,.96); border-radius: 16px; padding: 12px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
-  #book[hidden] { display: none; }
-  #book .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-  #book .tabs button { font: 700 13px system-ui; padding: 8px 10px; border-radius: 8px; border: 0; background: #26352c; color: #f1efe4; }
-  #book .tabs button.sel { background: #5e9a35; }
-  #book label { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,.08); }
-  #book label.soon { opacity: .4; }
-  #book input { width: 22px; height: 22px; accent-color: #5e9a35; }
-  #book b { display: block; font-size: 15px; } #book small { opacity: .7; font-size: 12px; }
-  #book .count { font-size: 13px; opacity: .8; margin-top: 8px; }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -35,7 +24,6 @@
 </head>
 <body>
 <div id="hud"><h1>LITTLE <span>CREATURES</span></h1><p id="msg">Loading…</p></div>
-<div id="book" hidden></div>
 <div id="bar">
   <button id="bMic">1. Allow mic</button>
   <button id="bMR" class="xr" hidden>2. Enter MR</button>
@@ -48,8 +36,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { THEMES, CREATURES, RARITY, PAGES, buildCreature, animateCreature } from './lib/creatures.js';
 import { DOOR_KINDS, buildDoor, stencilHole } from './lib/doors.js';
+import { createBook, makePortraits, loadBookFonts, BW, BH } from './lib/book.js';
 
-const VERSION = 'v0.4';
+const VERSION = 'v0.5';
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -774,27 +763,78 @@ function micTick(dt, now) {
 }
 const micThr = () => Math.max(MIC.base + SENS[MIC.sens].d, -48);
 
-/* ---------- the collection book: tick off what you've seen ---------- */
+/* ---------- the collection book (v0.5): an old fairy-tale book. Swipe a page to turn it, tap a creature's line to tick it off ----------
+   MR: it opens in your left hand (BOOK on the wrist menu, or A / X); swipe with a fingertip of the other hand, or point and pinch / pull
+   the trigger and drag across. A flick of the right thumbstick turns a page too. Preview: the Book button; drag across the page. */
 let ticks = {}; try { ticks = JSON.parse(localStorage.getItem('lcBook') || '{}') || {}; } catch (e) {}
-let bookTheme = 0, bookPage = 0;   // v0.4 the wrist book goes page by page (Woodland, Elves, Dwarves, Gnomes, Wild things, then the other themes)
-function toggleTick(id) { if (ticks[id]) delete ticks[id]; else ticks[id] = Date.now(); try { localStorage.setItem('lcBook', JSON.stringify(ticks)); } catch (e) {} drawBook(); drawPanel(); }
-const stars = (r) => '★'.repeat(RARITY[r].stars) + '☆'.repeat(4 - RARITY[r].stars);
-function drawBook() {
-  const el = $('book'), th = THEMES[bookTheme], list = CREATURES.filter((d) => d.theme === th.id), live = list.filter((d) => d.live);
-  el.innerHTML = '<div class="tabs">' + THEMES.map((t, i) => `<button data-t="${i}" class="${i === bookTheme ? 'sel' : ''}">${t.name}</button>`).join('') + '</div>' +
-    list.map((d, i) => (d.page && d.page !== (list[i - 1] || {}).page ? `<h3 style="margin:14px 0 2px;color:#8cc152;font-size:15px">${d.page}</h3>` : '') + `<label class="${d.live ? '' : 'soon'}"><input type="checkbox" data-id="${d.id}" ${ticks[d.id] ? 'checked' : ''} ${d.live ? '' : 'disabled'}><span><b>${d.name} <small>${stars(d.rarity)}</small></b><small>${d.live ? d.favText + (d.flies ? ' · flies' : '') : 'Coming soon'}</small></span></label>`).join('') +
-    `<div class="count">${live.filter((d) => ticks[d.id]).length} of ${live.length} ticked${th.live ? '' : ' · this theme is coming soon'}</div>`;
-  el.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { bookTheme = +b.dataset.t; bookPage = PAGES.findIndex((p) => p.theme === THEMES[bookTheme].id); drawBook(); drawPanel(); });
-  el.querySelectorAll('[data-id]').forEach((b) => b.onchange = () => toggleTick(b.dataset.id));
+function toggleTick(id) { if (ticks[id]) delete ticks[id]; else ticks[id] = Date.now(); try { localStorage.setItem('lcBook', JSON.stringify(ticks)); } catch (e) {} book.refresh(id); scratch(); drawPanel(); }
+let portraits = {}; try { portraits = makePortraits(renderer); } catch (e) { console.warn('portraits', e); }   // at load: never inside MR
+const book = createBook({ isTicked: (id) => !!ticks[id], onToggle: toggleTick, onClose: () => openBook(false), portraits, sound: rustle });
+const bookHold = new THREE.Group(); bookHold.add(book.group); bookHold.visible = false; scene.add(bookHold);
+const BOOK_XR = 1.35;   // in MR the book is a big old book: about 34 cm across, open
+const cursor = new THREE.Mesh(new THREE.CircleGeometry(0.004, 16), new THREE.MeshBasicMaterial({ color: 0x9a2a1e, depthTest: false })); cursor.renderOrder = 61; cursor.visible = false; scene.add(cursor);
+loadBookFonts().then(() => { book.redrawAll(); setTimeout(() => book.predraw(), 50); });
+function openBook(on = !bookHold.visible) {
+  if (on === bookHold.visible) return;
+  bookHold.visible = on; if (on) { book.open(); st.bookPlaced = false; } else { book.endDrag(); cursor.visible = false; }
+  pmesh.visible = !!st.xr && !on;   // the wrist menu steps aside while the book is open
+  orbit.enabled = !on; $('bBook').classList.toggle('on', on); $('bBook').textContent = on ? 'Close book' : 'Book';
+  if (on) rustle(0.6); drawPanel();
 }
+function placeBook(dt) {   // MR: held in the left hand, facing you; preview: straight in front of the camera
+  if (!bookHold.visible) return;
+  if (!renderer.xr.isPresenting) {
+    const vf = THREE.MathUtils.degToRad(camera.fov), dist = Math.max((BH + 0.03) * 1.45 / 2 / Math.tan(vf / 2), (2 * BW + 0.03) * 1.12 / 2 / (Math.tan(vf / 2) * camera.aspect));
+    const f = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
+    bookHold.position.copy(camera.position).addScaledVector(f, dist); bookHold.quaternion.copy(camera.quaternion); bookHold.scale.setScalar(1); return;
+  }
+  bookHold.scale.setScalar(BOOK_XR);
+  const P = head(), Lh = inputs.find((x) => x.src && x.src.handedness === 'left'), a = Lh && (isHand(Lh) ? Lh.hand.joints['wrist'] : Lh.grip);
+  let pos;
+  if (a && a.visible !== false) { a.updateMatrixWorld(); pos = a.getWorldPosition(new V3()).add(new V3(0, 0.15, 0)); }
+  else { if (st.bookFixed && st.bookPlaced) pos = st.bookFixed; else { const d = headDir(); d.y = 0; d.normalize(); pos = st.bookFixed = P.clone().addScaledVector(d, 0.42).add(new V3(0, -0.2, 0)); } }
+  const m = new THREE.Matrix4().lookAt(P, pos, new V3(0, 1, 0)), q = new THREE.Quaternion().setFromRotationMatrix(m);   // +z towards you
+  q.multiply(new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), -0.1));   // tipped back a touch, like a book held to read
+  const k = st.bookPlaced ? 1 - Math.exp(-dt * 9) : 1; st.bookPlaced = true;   // smoothed, so a shaky hand doesn't shake the page
+  bookHold.position.lerp(pos, k); bookHold.quaternion.slerp(q, k);
+}
+// MR swiping: the pointer ray (pinch / trigger held) or a fingertip touching the page
+function bookInputs() {
+  if (!bookHold.visible) { cursor.visible = false; return; }
+  let cur = null;
+  for (const inp of inputs) {
+    if (!inp.src || inp.left) continue;
+    const r = aim(inp), p = book.rayLocal(r.ray);
+    if (book.st.drag && book.st.drag.owner === inp) { if (p) book.moveDrag(p.x, p.y); }
+    if (p && book.onBook(p)) cur = p;
+    if (isHand(inp)) {   // a fingertip on the page
+      const tip = inp.hand.joints['index-finger-tip']; if (!tip) continue;
+      const lp = book.toLocal(tip.getWorldPosition(new V3())), own = book.st.drag && book.st.drag.owner === 'tip' + inp.i;
+      if (own) { if (lp.z > 0.032 || !book.onBook(lp, 0.06)) book.endDrag(); else book.moveDrag(lp.x, lp.y); }
+      else if (!book.st.drag && lp.z < 0.016 && lp.z > -0.02 && book.onBook(lp, 0)) book.startDrag(lp.x, lp.y, 'tip' + inp.i);
+      if (lp.z < 0.06 && lp.z > -0.02 && book.onBook(lp, 0)) cur = lp;
+    }
+  }
+  cursor.visible = !!cur;
+  if (cur) { cursor.position.copy(book.group.localToWorld(cur.clone().setZ(0.012))); cursor.quaternion.copy(bookHold.quaternion); }
+}
+// the rustle of a page (and a scratch of the pen when you tick)
+function noiseBurst(dur, f, q, vol) {
+  if (!AU.ctx) return; const x = AU.ctx, n = Math.floor(x.sampleRate * dur), b = x.createBuffer(1, n, x.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(Math.sin(Math.PI * i / n), 1.5) * (0.6 + 0.4 * Math.random());
+  const s = x.createBufferSource(), bp = x.createBiquadFilter(), g = x.createGain(); s.buffer = b; bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; g.gain.value = vol;
+  s.connect(bp).connect(g).connect(x.destination); s.start(); AU.quietUntil = Math.max(AU.quietUntil, performance.now() + dur * 1000 + 400);
+}
+function rustle(v = 1) { noiseBurst(0.32, 2600, 0.7, 0.5 * v); }
+function scratch() { noiseBurst(0.12, 4200, 2, 0.35); }
 
-/* ---------- wrist panel (XR): main page and book page ---------- */
+/* ---------- wrist panel (XR) ---------- */
 const PW = 640, PH = 420;
 const pc = document.createElement('canvas'); pc.width = PW; pc.height = PH;
 const ptex = new THREE.CanvasTexture(pc);
 const pmesh = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26 * PH / PW), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthTest: false }));
 pmesh.renderOrder = 50; pmesh.visible = false; scene.add(pmesh);
-const panel = { page: 'main', hover: -1, hits: [] };
+const panel = { hover: -1, hits: [] };
 function btn(g, i, x, y, w, h, a, b, col) {
   panel.hits.push({ i, x, y, w, h });
   g.fillStyle = panel.hover === i ? '#8cc152' : col || '#26352c'; g.beginPath(); g.roundRect(x, y, w, h, 14); g.fill();
@@ -806,11 +846,10 @@ function btn(g, i, x, y, w, h, a, b, col) {
 function drawPanel() {
   const g = pc.getContext('2d'); g.clearRect(0, 0, PW, PH); panel.hits = [];
   g.fillStyle = 'rgba(20,32,26,.9)'; g.beginPath(); g.roundRect(0, 0, PW, PH, 22); g.fill();
-  if (panel.page === 'book') drawBookPanel(g);
-  else {
+  {
     g.fillStyle = '#8cc152'; g.font = '900 26px system-ui'; g.fillText('LITTLE CREATURES', 18, 36);
     g.fillStyle = '#f1efe4'; g.globalAlpha = .5; g.font = '600 16px system-ui'; g.fillText(VERSION, 262, 36); g.globalAlpha = 1;
-    const th = THEMES.find((t) => t.id === PAGES[bookPage].theme), n = CREATURES.filter((d) => d.theme === th.id && d.live), got = n.filter((d) => ticks[d.id]).length;
+    const n = CREATURES.filter((d) => d.live), got = n.filter((d) => ticks[d.id]).length;
     btn(g, 0, 12, 52, 196, 92, 'BOOK', got + ' / ' + n.length, '#3d5a2a');
     btn(g, 1, 222, 52, 196, 92, 'SHOO!');
     btn(g, 2, 432, 52, 196, 92, 'EXIT', '', '#4a2a28');
@@ -831,38 +870,15 @@ function drawPanel() {
   }
   ptex.needsUpdate = true;
 }
-function drawBookPanel(g) {
-  const pg = PAGES[bookPage], th = THEMES.find((t) => t.id === pg.theme), list = pg.list.slice(0, 5), live = list.filter((d) => d.live);
-  btn(g, 100, 12, 10, 64, 52, '◀'); btn(g, 101, PW - 76, 10, 64, 52, '▶');
-  g.fillStyle = '#8cc152'; g.textAlign = 'center'; g.font = '900 24px system-ui'; g.fillText((pg.name === th.name ? th.name : th.name + ' · ' + pg.name).toUpperCase(), PW / 2, 44); g.textAlign = 'left';
-  list.forEach((d, k) => {
-    const y = 72 + k * 56, i = 200 + k, on = !!ticks[d.id];
-    if (d.live) panel.hits.push({ i, x: 12, y, w: PW - 24, h: 50 });
-    g.globalAlpha = d.live ? 1 : 0.4;
-    g.fillStyle = panel.hover === i ? '#2f4a33' : '#1d2b22'; g.beginPath(); g.roundRect(12, y, PW - 24, 50, 10); g.fill();
-    g.strokeStyle = '#8cc152'; g.lineWidth = 3; g.strokeRect(26, y + 11, 28, 28);
-    if (on) { g.fillStyle = '#8cc152'; g.font = '900 26px system-ui'; g.fillText('✓', 28, y + 36); }
-    g.fillStyle = '#f1efe4'; g.font = '800 21px system-ui'; g.fillText(d.name, 70, y + 23);
-    g.font = '600 15px system-ui'; g.globalAlpha *= 0.75; g.fillText(d.live ? d.favText + (d.flies ? ' · flies' : '') : 'Coming soon', 70, y + 43);
-    g.globalAlpha = d.live ? 1 : 0.4; g.fillStyle = '#f2c94c'; g.font = '700 18px system-ui'; g.textAlign = 'right'; g.fillText(stars(d.rarity), PW - 26, y + 32); g.textAlign = 'left';
-    g.globalAlpha = 1;
-  });
-  g.fillStyle = '#f1efe4'; g.globalAlpha = .75; g.font = '600 18px system-ui';
-  g.fillText(live.filter((d) => ticks[d.id]).length + ' of ' + live.length + ' ticked' + (th.live ? '' : ' · coming soon'), 18, 388); g.globalAlpha = 1;
-  btn(g, 102, PW - 168, 358, 156, 52, 'BACK', '', '#3d5a2a');
-}
 function panelHit(uv) { const x = uv.x * PW, y = (1 - uv.y) * PH, h = panel.hits.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); return h ? h.i : -1; }
 function pressPanel(i) {
-  if (i === 0) panel.page = 'book';
+  if (i === 0) openBook(true);
   else if (i === 1) scareAll();
   else if (i === 2) { const s = renderer.xr.getSession(); if (s) s.end(); }
   else if (i === 3) { if (MIC.on) { MIC.sens = (MIC.sens + 1) % 3; try { localStorage.setItem('lcSens', MIC.sens); } catch (e) {} } }
   else if (i === 4) { view.showRoom = !view.showRoom; applyRoomView(); if (view.showRoom && st.roomReport) setMsg(st.roomReport); }
   else if (i === 5) { if (room.scan) { view.scan = !view.scan; applyRoomView(); } else setMsg('Your Quest has not shared a room scan, so they hide behind the furniture boxes from your space setup (that is fine). ' + (st.roomReport || '')); }
-  else if (i === 100 || i === 101) { bookPage = (bookPage + (i === 100 ? PAGES.length - 1 : 1)) % PAGES.length; bookTheme = THEMES.findIndex((t) => t.id === PAGES[bookPage].theme); }
-  else if (i === 102) panel.page = 'main';
-  else if (i >= 200) { const d = PAGES[bookPage].list[i - 200]; if (d && d.live) toggleTick(d.id); }
-  drawPanel(); drawBook();
+  drawPanel();
 }
 
 /* ---------- XR inputs: point with the other hand (or controller) and pinch / trigger ---------- */
@@ -876,9 +892,11 @@ for (let i = 0; i < 2; i++) {
   ctl.addEventListener('disconnected', () => { inp.src = null; });
   ctl.addEventListener('selectstart', () => {
     audioInit(); const r = aim(inp);
+    if (bookHold.visible && !inp.left) { const p = book.rayLocal(r.ray); if (book.onBook(p)) { book.startDrag(p.x, p.y, inp); return; } }   // v0.5 swipe a page
     if (pmesh.visible) { const h = r.intersectObject(pmesh)[0]; if (h) return pressPanel(panelHit(h.uv)); }
     pokeRay(r.ray);   // v0.3 not pointing at the menu: poke whoever you're pointing at
   });
+  ctl.addEventListener('selectend', () => { if (book.st.drag && book.st.drag.owner === inp) book.endDrag(); });
 }
 const isHand = (inp) => !!(inp.src && inp.src.hand);
 const caster = new THREE.Raycaster(), tmpQ = new THREE.Quaternion();
@@ -895,7 +913,7 @@ async function startXR() {
     st.xr = 'mr'; st.needsStart = true;
     scene.background = null; preview.visible = false; clearCrowd(); clearDoors(); setRoom([], null, [], null); room.ready = false;
     s.addEventListener('end', () => {
-      st.xr = null; scene.background = BG; preview.visible = true; pmesh.visible = false; panel.page = 'main';
+      st.xr = null; scene.background = BG; preview.visible = true; openBook(false); pmesh.visible = false;
       clearCrowd(); mockRoom(); st.spawnAt = 0; setMsg(previewHelp());
     });
   } catch (e) { setMsg('Could not start MR: ' + e.message); }
@@ -931,20 +949,24 @@ renderer.setAnimationLoop((now, frame) => {
     roomTick(frame, now);
     for (const inp of inputs) {   // A / X: book, B / Y: shoo
       const gp = inp.src && inp.src.gamepad; if (!gp) continue;
-      [4, 5].forEach((b) => { const d = gp.buttons[b] && gp.buttons[b].pressed; if (d && !inp.btn[b]) { if (b === 4) { panel.page = panel.page === 'book' ? 'main' : 'book'; drawPanel(); } else scareAll(); } inp.btn[b] = d; });
+      [4, 5].forEach((b) => { const d = gp.buttons[b] && gp.buttons[b].pressed; if (d && !inp.btn[b]) { if (b === 4) openBook(); else scareAll(); } inp.btn[b] = d; });
+      const sx = gp.axes[2] || 0;   // v0.5 a flick of the thumbstick turns a page
+      if (bookHold.visible && Math.abs(sx) > 0.7 && !inp.flick) { inp.flick = true; book.turnPage(sx > 0 ? 1 : -1); } else if (Math.abs(sx) < 0.3) inp.flick = false;
     }
     // the wrist panel floats above the left hand (or controller), facing you
     const L = inputs.find((x) => x.src && x.src.handedness === 'left') || inputs.find((x) => x.src);
+    for (const inp of inputs) inp.left = inp === L;
     if (L) { const a = isHand(L) ? L.hand.joints['wrist'] : L.grip; if (a) { a.updateMatrixWorld(); const ap = a.getWorldPosition(new V3()); pmesh.position.copy(ap).add(new V3(0, 0.12, 0)); pmesh.lookAt(head()); } }
     let hv = -1;
-    for (const inp of inputs) { inp.line.visible = !!inp.src && inp !== L; if (!inp.src || inp === L) continue; const h = aim(inp).intersectObject(pmesh)[0]; if (h) hv = panelHit(h.uv); }
+    for (const inp of inputs) { inp.line.visible = !!inp.src && inp !== L; if (!inp.src || inp === L || !pmesh.visible) continue; const h = aim(inp).intersectObject(pmesh)[0]; if (h) hv = panelHit(h.uv); }
     if (hv !== hoverPanel) { hoverPanel = panel.hover = hv; drawPanel(); }
   }
   micTick(dt, now);
-  if (MIC.on && pmesh.visible && panel.page === 'main' && now > meterAt) { meterAt = now + 100; drawPanel(); }
+  if (MIC.on && pmesh.visible && now > meterAt) { meterAt = now + 100; drawPanel(); }
   tickSpawns(now); tickDoors(dt, t, now);
   for (const c of [...crowd]) if (!c.gone) tickCreature(c, dt, t);
   tickPrints(dt);
+  placeBook(dt); if (frame) bookInputs(); book.update(dt);
   listenerTick();
   flash = Math.max(0, flash - dt * 2);
   if (!renderer.xr.isPresenting) orbit.update();
@@ -956,18 +978,25 @@ function previewHelp() { return navigator.xr ? 'Preview room: drag to look aroun
 $('bMR').onclick = startXR;
 $('bMic').onclick = () => micStart();
 $('bShoo').onclick = () => { audioInit(); scareAll(); };
-$('bBook').onclick = () => { const b = $('book'); b.hidden = !b.hidden; $('bBook').classList.toggle('on', !b.hidden); drawBook(); };
+$('bBook').onclick = () => { audioInit(); openBook(); };
 $('bRoom').onclick = () => { view.showRoom = !view.showRoom; applyRoomView(); };
-renderer.domElement.addEventListener('pointerdown', (e) => { audioInit(); st.down = [e.clientX, e.clientY]; });
+const screenRay = (e) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1), camera); return rc.ray; };
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  audioInit(); st.down = [e.clientX, e.clientY];
+  if (bookHold.visible) { const p = book.rayLocal(screenRay(e)); if (book.onBook(p)) { book.startDrag(p.x, p.y, 'mouse'); renderer.domElement.setPointerCapture(e.pointerId); } }
+});
+renderer.domElement.addEventListener('pointermove', (e) => { if (book.st.drag && book.st.drag.owner === 'mouse') { const p = book.rayLocal(screenRay(e)); if (p) book.moveDrag(p.x, p.y); } });
 renderer.domElement.addEventListener('pointerup', (e) => {   // a tap (not a drag) pokes a creature
+  if (book.st.drag && book.st.drag.owner === 'mouse') { book.endDrag(); return; }
+  if (bookHold.visible) return;
   if (!st.down || Math.hypot(e.clientX - st.down[0], e.clientY - st.down[1]) > 8) return;
   const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1), camera); pokeRay(rc.ray);
 });
 if (navigator.xr) navigator.xr.isSessionSupported('immersive-ar').then((ok) => $('bMR').hidden = !ok).catch(() => {});
 micGranted().then((ok) => { if (ok) { $('bMic').textContent = 'Mic allowed'; } });
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-mockRoom(); drawBook(); drawPanel(); setMsg(previewHelp());
-window.LC = { doors, PAGES, buildCreature, THREE, scene, DOOR_KINDS, openDoor, poke, pokeRay, prints: PRINTS, marks, scanLumps, st, head, headDir, room, crowd, spawn, scareAll, readRoom, setRoom, hideSpot, peekSpot, seen, MIC, ticks, pressPanel, panel, view, CREATURES, camera, orbit };   // test hook
+mockRoom(); drawPanel(); setMsg(previewHelp());
+window.LC = { book, openBook, bookHold, bookInputs, inputs, doors, PAGES, buildCreature, THREE, scene, DOOR_KINDS, openDoor, poke, pokeRay, prints: PRINTS, marks, scanLumps, st, head, headDir, room, crowd, spawn, scareAll, readRoom, setRoom, hideSpot, peekSpot, seen, MIC, ticks, pressPanel, panel, view, CREATURES, camera, orbit };   // test hook
 console.log('Little Creatures ' + VERSION);
 </script>
 </body>
