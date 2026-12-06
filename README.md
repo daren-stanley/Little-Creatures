@@ -3,7 +3,7 @@
 A mixed-reality hide-and-seek for Meta Quest (WebXR, runs in the Quest browser). Little creatures live in your real room: they hide
 behind your actual furniture, peek round the sides, scamper from one hiding place to another, and dive for cover when you make a noise.
 
-## Playing (v0.6)
+## Playing (v0.7)
 1. Do your **Space Setup** on the Quest (Settings › Physical space) with the sofa, shelves and tables marked. That's where they hide.
 2. Open the page in the Quest browser, press **1. Allow mic**, then **2. Enter MR**.
 3. Look around. Creatures hide behind your real furniture (the furniture hides them, so they disappear behind your actual sofa),
@@ -21,13 +21,19 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
    down: that world's creatures move into your house and its book opens. Faded books are worlds still to come. Your choice is remembered.
    **Christmas**: snow falls through the room and settles in drifts on your floor, and the workshop elves live in **presents** that
    appear on the floor. The lid flips open, an elf hops out over the side, and a scared elf dives back in.
+   **Reindeer** (v0.7) trot about on four legs and hide behind the furniture like everyone else (the Frostfoot leaves frosty blue prints).
+   **The sleigh** (v0.7): every couple of minutes you'll hear sleigh bells. Look up: Santa's sleigh and its team of four mini reindeer
+   appear in a puff of stardust near your ceiling, fly a long curve round the room trailing sparkles, and vanish again. It drops a
+   present or two as it goes; they tumble down, land with a puff of snow and become gift boxes, often with an elf already inside.
+   Point at the sleigh and pull the trigger (or tap it) and it jingles and drops one more. The bells never count as a loud noise.
+   The first flight comes 30 to 45 seconds after you enter MR or pick the Christmas book.
 10. **Left wrist menu** (point with the other hand and pinch, or trigger):
    - **BOOK** (v0.5): the collection book, an old fairy-tale book that opens in your left hand (the wrist menu steps aside).
      **Swipe a page** across to turn it: touch the page with a fingertip of your other hand and slide, or point at it, pinch (or pull the
      trigger) and drag. A flick of the right thumbstick, or tapping *turn over* / *turn back* in a bottom corner, turns a page too.
      **Tap a creature's line** to tick it off: its portrait appears and a red tick goes in the box (tap again to untick). Unticked
      creatures are silhouettes. Each world has its own book (v0.6): the Fantasy Forest's is Woodland, Elves, Dwarves, Gnomes and Wild
-     things; Christmas's (green leather, holly corners) is Workshop Elves and The Reindeer (coming in v0.7). Tap **Close the book** (the leather tab under the spine) or press A / X to put it away. Ticks stay on the headset.
+     things; Christmas's (green leather, holly corners) is Workshop Elves and The Reindeer. Tap **Close the book** (the leather tab under the spine) or press A / X to put it away. Ticks stay on the headset.
    - **SHELF** (v0.6): the book shelf (see Worlds).
    - **SHOO!**: scare them without a noise (also **B / Y** on the controllers). **A / X** opens and closes the book.
    - **MIC**: how loud a noise has to be (LOW / MED / HIGH). The bar is the room's noise; the red mark is the scare level.
@@ -35,9 +41,12 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
      Hiding places get an orange outline and their name (grey: too small, or a table). Each creature has a ring at its hiding place
      and a line to it: **green** at home, **orange** out and about, **red** running home scared. The rings jump when a noise is heard.
    - **HIDE BY**: the furniture boxes, or the Quest's scanned mesh of the room (if it has one).
+   - **LANGUAGE** (v0.7): English or Czech (čeština). Everything switches: the wrist menu, the page buttons, the messages, the books and
+     the shelf. In Czech each creature's English name is printed small beside its Czech one, as a crib, and ticking a creature off says
+     its Czech name out loud if the headset has a Czech voice. The choice is remembered. (The ROOM report stays in English.)
    - **EXIT**.
 
-On a phone or PC it opens a preview living room with the same creatures (drag to look around; Book, Shelf and Shoo! on the page). In the preview
+On a phone or PC it opens a preview living room with the same creatures (drag to look around; Book, Shelf, Shoo! and Language on the page). In the preview
 the book opens in front of you: drag a page across to turn it, tap a line to tick it.
 
 ## Creatures
@@ -53,7 +62,8 @@ the book opens in front of you: drag a page across to turn it, tap a line to tic
 | Fantasy Forest · Gnomes | Redcap ★, Sunpatch ★, Mossbonnet ★★, Toadstool ★★, Nightcap ★★★ | | By plants and the bed | Wooden door (escape down a burrow) | v0.4 |
 | Fantasy Forest · Wild things | Puffball Bouncer ★, Conker Hob ★, Barkling ★★, Lantern Moth ★★ (flies), Will-o'-the-wisp ★★★ (flies) | | Various | Burrow (puffball, hob), ring (wisp) | v0.4 |
 | Christmas · Workshop Elves | Jingle ★, Toymaker ★, Ribbon ★★, Cocoa ★★, Northstar ★★★ | | Under the tree, by the sofa and cupboards | Gift box on the floor | v0.6 |
-| Christmas · The Reindeer | Mini Reindeer, Frostfoot Reindeer, Santa's Sleigh | | | | v0.7 (planned) |
+| Christmas · The Reindeer | Mini Reindeer ★, Frostfoot Reindeer ★★ | | Behind the sofa, by cupboards | | v0.7 |
+| Christmas · The Reindeer | Santa's Sleigh ★★★★ (flies over now and then) | | Across the ceiling | Drops presents (gift boxes) | v0.7 |
 | Real Forest | Bumblebee, Robin, Red Squirrel, Hedgehog | | | | planned |
 | Yokai | Kodama, Tanuki, Kitsune, Kasa-obake | | | | planned |
 | Mini Farm | Chick, Piglet, Lamb, Calf | | | | planned |
@@ -85,5 +95,10 @@ Up to 5 are out at a time; each one wanders off after a minute or two (while hid
 - `lib/shelf.js` (v0.6): the book shelf; `lib/snow.js`: falling snow (points that fall behind your real furniture) and the snowy floor
   (drawn on the floor from Space Setup, through which a floor hole still shows). Gift boxes are in `lib/doors.js`: an open box whose
   own floor hides an elf dropping through it, so it works both ways, unlike a burrow.
-- Coming: v0.7 reindeer, the sleigh flight and presents; v0.8 shaking the globe, snow building up on furniture, the dome, more pages.
-- `mockups/`: renders creatures in a row for checking looks: `mockups/?set=elves|dwarves|gnomes|dryad|wild|xmas|lineup`, add `&i=N` for one close up.
+- `lib/christmas.js` (v0.7) also builds the reindeer (four legs on pivots, so they trot) and the sleigh with Santa, his sack and the team.
+  The flight (`index.html`, "the sleigh") is a Catmull-Rom curve round the room at the ceiling's height less 45 cm (from Space Setup's
+  ceiling; 2.4 m if there isn't one), every point of it inside your walls. Presents are gift boxes that fall first and become doorways when they land.
+- `lib/lang.js` (v0.7): every word the player reads, in English and Czech, by creature id (or page and theme name). Czech uses Cormorant
+  Garamond and Cormorant SC from jsDelivr, because IM Fell has no č, ř or ů.
+- Coming: v0.8 shaking the globe, snow building up on furniture, the dome, more pages.
+- `mockups/`: renders creatures in a row for checking looks: `mockups/?set=elves|dwarves|gnomes|dryad|wild|xmas|reindeer|lineup`, add `&i=N` for one close up.
