@@ -3,7 +3,7 @@
 A mixed-reality hide-and-seek for Meta Quest (WebXR, runs in the Quest browser). Little creatures live in your real room: they hide
 behind your actual furniture, peek round the sides, scamper from one hiding place to another, and dive for cover when you make a noise.
 
-## Playing (v0.8)
+## Playing (v0.9)
 1. Do your **Space Setup** on the Quest (Settings › Physical space) with the sofa, shelves and tables marked. That's where they hide.
 2. Open the page in the Quest browser, press **1. Allow mic**, then **2. Enter MR**.
 3. Look around. Creatures hide behind your real furniture (the furniture hides them, so they disappear behind your actual sofa),
@@ -36,6 +36,13 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
    everyone runs for cover and the controllers buzz. The snow drifts down slowly over about 20 seconds, then starts building up again.
    **The Snow Folk** (Snowling, Frost Sprite, Snow Hare) only come out once the snow has settled a bit, so a shake keeps new ones away
    for a while.
+   **Trains** (v0.9): a stone tunnel opens in one of your walls (or a little grassy hill pops up on the floor) and another somewhere
+   else. You hear a far-off whistle, then chuffing, and a little steam train rolls out, laying its track just in front of the engine; the
+   track fades away behind the last wagon, and the train disappears into the other tunnel. Short trains also run along the **sofa seat**
+   and **tables**, between two hills. Up to two on the floor and one on a sofa or table at once. A little creature drives each engine
+   (no faces on the engines), and the goods train's guard waves from the brake van.
+   **Point at a train and pull the trigger** (or tap it): a puff of steam, a toot, a little bounce, and it speeds off to the exit.
+   A loud noise or SHOO makes them all whistle and hurry. Tick each engine off in the Trains book when you've seen it.
 10. **Left wrist menu** (point with the other hand and pinch, or trigger):
    - **BOOK** (v0.5): the collection book, an old fairy-tale book that opens in your left hand (the wrist menu steps aside).
      **Swipe a page** across to turn it: touch the page with a fingertip of your other hand and slide, or point at it, pinch (or pull the
@@ -75,6 +82,9 @@ the book opens in front of you: drag a page across to turn it, tap a line to tic
 | Christmas · The Reindeer | Mini Reindeer ★, Frostfoot Reindeer ★★ | | Behind the sofa, by cupboards | | v0.7 |
 | Christmas · The Reindeer | Santa's Sleigh ★★★★ (flies over now and then) | | Across the ceiling | Drops presents (gift boxes) | v0.7 |
 | Christmas · Snow Folk | Snowling ★, Frost Sprite ★★ (flies), Snow Hare ★★★ | | Where the snow is deepest, up by the lights, by the bed | Only once the snow has settled | v0.8 |
+| Trains · Steam Engines | Little Wren ★ (tank engine, two teak coaches), Coal Hauler ★ (coal wagons, brake van), Crimson Express ★★ (three coaches), Night Owl Mail ★★★ (lit mail vans), Golden Lark ★★★★ (royal saloons) | | Floor, sofa seat, tables | Stone tunnel in a wall, or a hill | v0.9 |
+| Trains · Trams & Mountain Lines | Little Tram, Mountain Rack Engine | | | | planned |
+| Trains · Specials | Funicular (floor up to the sofa), Ghost Train | | | | planned |
 | Real Forest | Bumblebee, Robin, Red Squirrel, Hedgehog | | | | planned |
 | Yokai | Kodama, Tanuki, Kitsune, Kasa-obake | | | | planned |
 | Mini Farm | Chick, Piglet, Lamb, Calf | | | | planned |
@@ -117,4 +127,13 @@ Up to 5 are out at a time; each one wanders off after a minute or two (while hid
 - `lib/globe.js` (v0.8): the dome, a half-sphere with a shader that shows the glass at its edges, two window reflections, and a
   rainbow sheen after a shake.
 - The Christmas roadmap (v0.6 to v0.8) is done.
-- `mockups/`: renders creatures in a row for checking looks: `mockups/?set=elves|dwarves|gnomes|dryad|wild|xmas|reindeer|snow|lineup`, add `&i=N` for one close up.
+- `lib/trains.js` (v0.9): the engines, tenders, coaches and wagons (one builder each, from simple shapes, then merged into one mesh per
+  material so three trains stay cheap to draw), the wall tunnel (a stencil hole like the doorways, with a long dark tunnel behind it),
+  the hill tunnel (a dome cut flat at the front: a train inside it is hidden by the hill), the path (a Catmull-Rom curve sampled every
+  centimetre) and the track (instanced ballast, sleepers and rails with a fade per piece). In `index.html` ("the railway"): a floor line
+  runs straight out of a tunnel, round the furniture (the creatures' route finder) and straight into the other; it's refused if it
+  bends tighter than 14 cm, comes within 45 cm of your feet or crosses another line. A surface line runs down the long side of a table,
+  cupboard, bed or sofa seat, with a hill at each end.
+- Sofas (v0.9): Space Setup gives a sofa as one box as high as its back. It's now split into the seat (45 cm, or from the room scan)
+  and the back (the side nearest a wall), so trains can run on the seat and the seat no longer hides things behind it at back height.
+- `mockups/`: renders creatures in a row for checking looks: `mockups/?set=elves|dwarves|gnomes|dryad|wild|xmas|reindeer|snow|lineup|trains|cars|tunnels`, add `&i=N` for one close up.
