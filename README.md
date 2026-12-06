@@ -3,7 +3,7 @@
 A mixed-reality hide-and-seek for Meta Quest (WebXR, runs in the Quest browser). Little creatures live in your real room: they hide
 behind your actual furniture, peek round the sides, scamper from one hiding place to another, and dive for cover when you make a noise.
 
-## Playing (v0.7)
+## Playing (v0.8)
 1. Do your **Space Setup** on the Quest (Settings › Physical space) with the sofa, shelves and tables marked. That's where they hide.
 2. Open the page in the Quest browser, press **1. Allow mic**, then **2. Enter MR**.
 3. Look around. Creatures hide behind your real furniture (the furniture hides them, so they disappear behind your actual sofa),
@@ -27,6 +27,15 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
    present or two as it goes; they tumble down, land with a puff of snow and become gift boxes, often with an elf already inside.
    Point at the sleigh and pull the trigger (or tap it) and it jingles and drops one more. The bells never count as a loud noise.
    The first flight comes 30 to 45 seconds after you enter MR or pick the Christmas book.
+   **The snow globe** (v0.8): in Christmas your room is inside a glass dome, fitted to the floor and the ceiling. It's almost clear
+   face-on and catches the light where it curves away, with a gold rim on the floor. Snow **builds up** over about three minutes: the
+   floor turns white and soft mounds of snow grow on the furniture tops. With the Quest's room scan they follow the real shapes (the
+   sofa's seat and back, the table top); without one only flat-topped things get snow (tables, cupboards, shelves, beds).
+   **Shake the globe**: shake a controller or your hand hard, back and forth (four quick changes of direction in about a second), or
+   press SHAKE THE GLOBE on the wrist menu. The settled snow blows up into a blizzard that swirls round the room, the glass shimmers,
+   everyone runs for cover and the controllers buzz. The snow drifts down slowly over about 20 seconds, then starts building up again.
+   **The Snow Folk** (Snowling, Frost Sprite, Snow Hare) only come out once the snow has settled a bit, so a shake keeps new ones away
+   for a while.
 10. **Left wrist menu** (point with the other hand and pinch, or trigger):
    - **BOOK** (v0.5): the collection book, an old fairy-tale book that opens in your left hand (the wrist menu steps aside).
      **Swipe a page** across to turn it: touch the page with a fingertip of your other hand and slide, or point at it, pinch (or pull the
@@ -44,6 +53,7 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
    - **LANGUAGE** (v0.7): English or Czech (čeština). Everything switches: the wrist menu, the page buttons, the messages, the books and
      the shelf. In Czech each creature's English name is printed small beside its Czech one, as a crib, and ticking a creature off says
      its Czech name out loud if the headset has a Czech voice. The choice is remembered. (The ROOM report stays in English.)
+   - **SHAKE THE GLOBE** (v0.8, Christmas only): the same as shaking a controller.
    - **EXIT**.
 
 On a phone or PC it opens a preview living room with the same creatures (drag to look around; Book, Shelf, Shoo! and Language on the page). In the preview
@@ -64,6 +74,7 @@ the book opens in front of you: drag a page across to turn it, tap a line to tic
 | Christmas · Workshop Elves | Jingle ★, Toymaker ★, Ribbon ★★, Cocoa ★★, Northstar ★★★ | | Under the tree, by the sofa and cupboards | Gift box on the floor | v0.6 |
 | Christmas · The Reindeer | Mini Reindeer ★, Frostfoot Reindeer ★★ | | Behind the sofa, by cupboards | | v0.7 |
 | Christmas · The Reindeer | Santa's Sleigh ★★★★ (flies over now and then) | | Across the ceiling | Drops presents (gift boxes) | v0.7 |
+| Christmas · Snow Folk | Snowling ★, Frost Sprite ★★ (flies), Snow Hare ★★★ | | Where the snow is deepest, up by the lights, by the bed | Only once the snow has settled | v0.8 |
 | Real Forest | Bumblebee, Robin, Red Squirrel, Hedgehog | | | | planned |
 | Yokai | Kodama, Tanuki, Kitsune, Kasa-obake | | | | planned |
 | Mini Farm | Chick, Piglet, Lamb, Calf | | | | planned |
@@ -100,5 +111,10 @@ Up to 5 are out at a time; each one wanders off after a minute or two (while hid
   ceiling; 2.4 m if there isn't one), every point of it inside your walls. Presents are gift boxes that fall first and become doorways when they land.
 - `lib/lang.js` (v0.7): every word the player reads, in English and Czech, by creature id (or page and theme name). Czech uses Cormorant
   Garamond and Cormorant SC from jsDelivr, because IM Fell has no č, ř or ů.
-- Coming: v0.8 shaking the globe, snow building up on furniture, the dome, more pages.
-- `mockups/`: renders creatures in a row for checking looks: `mockups/?set=elves|dwarves|gnomes|dryad|wild|xmas|reindeer|lineup`, add `&i=N` for one close up.
+- `lib/snow.js` (v0.8) keeps how deep the snow is (0 to 1), builds the snow caps (a 5 cm grid over each piece of furniture, at the
+  highest scanned point in each square, leaving out squares that step sharply) and does the shake: 1,500 extra flakes lift off the
+  floor and the caps, swirl round the room's centre, bounce off the glass and land out of sight.
+- `lib/globe.js` (v0.8): the dome, a half-sphere with a shader that shows the glass at its edges, two window reflections, and a
+  rainbow sheen after a shake.
+- The Christmas roadmap (v0.6 to v0.8) is done.
+- `mockups/`: renders creatures in a row for checking looks: `mockups/?set=elves|dwarves|gnomes|dryad|wild|xmas|reindeer|snow|lineup`, add `&i=N` for one close up.

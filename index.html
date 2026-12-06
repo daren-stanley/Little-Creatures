@@ -31,6 +31,7 @@
   <button id="bShelf">Shelf</button>
   <button id="bShoo">Shoo!</button>
   <button id="bRoom">Show room</button>
+  <button id="bShake" hidden>Shake the globe</button>
   <button id="bLang">Language</button>
 </div>
 <script type="module">
@@ -41,10 +42,11 @@ import { DOOR_KINDS, buildDoor, stencilHole } from './lib/doors.js';
 import { createBook, makePortraits, loadBookFonts, BW, BH } from './lib/book.js';
 import { createShelf } from './lib/shelf.js';
 import { createSnow } from './lib/snow.js';
+import { createDome } from './lib/globe.js';   // v0.8 the snow globe's glass
 import { sleigh as buildSleigh, gallop } from './lib/christmas.js';
 import { ui, getLang, setLang, isCs, onLang, themeLabel, cName, loadCzechFonts, sayCz } from './lib/lang.js';   // v0.7 English or Czech
 
-const VERSION = 'v0.7';
+const VERSION = 'v0.8';
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -66,7 +68,8 @@ const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.target.set(0, 0.2, -0.4); orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.49; orbit.update();
 scene.add(new THREE.HemisphereLight(0xf2f6ff, 0x5a4a38, 2.0));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(2, 5, 3); scene.add(sun);
-const snow = createSnow(); scene.add(snow.group);   // v0.6 the Christmas world's snowfall and snowy floor
+const snow = createSnow(); scene.add(snow.group);   // v0.6 the Christmas world's snowfall and snowy floor (v0.8 it builds up, and shakes)
+const dome = createDome(); scene.add(dome.group);
 
 const st = { xr: null, needsStart: false, t0: 0, roomAt: 0, roomSig: '', roomTold: false, spawnAt: 0, hint: '' };
 function setMsg(t) { $('msg').textContent = t; st.hint = t; drawPanel(); }
@@ -144,8 +147,15 @@ function setRoom(items, floor, geos, scanGeo, walls) {
   occGroup.children.forEach((m) => m.renderOrder = -1);
   logic.updateMatrixWorld(true);
   snow.setFloor(room.floor, room.c, room.R);   // v0.6 the snowy floor covers your real floor
+  snow.setCaps(items, scanGeo, !st.xr);   // v0.8 snow on the furniture (the preview's boxes really are flat-topped)
+  fitDome();
   buildRoomMarks();
   applyRoomView();
+}
+function fitDome() {   // v0.8 the glass dome: as wide as the floor, as high as the ceiling
+  const F = room.floor || [[room.c[0] - room.R, room.c[1] - room.R], [room.c[0] + room.R, room.c[1] + room.R]];
+  const xs = F.map((p) => p[0]), zs = F.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  dome.fit((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2 * 0.99, (z1 - z0) / 2 * 0.99, (room.ceil || 2.4) * 0.97);
 }
 function applyRoomView() {
   occGroup.visible = !!st.xr || view.showRoom;   // in the preview the furniture you see already hides them
@@ -441,7 +451,7 @@ const liveThemes = THEMES.filter((t) => t.live);
 let THEME = 'fantasy'; try { const v = localStorage.getItem('lcTheme'); if (liveThemes.some((t) => t.id === v)) THEME = v; } catch (e) {}
 const themeName = (id = THEME) => { const th = THEMES.find((t) => t.id === id); return th ? themeLabel(th) : id; };   // v0.7 in the chosen language
 function pickSpecies(only) {
-  const pool = CREATURES.filter((d) => (!only || only(d)) && d.live && !d.event && d.theme === THEME && crowd.filter((c) => c.def === d).length < d.max);   // v0.7 not the sleigh: it has its own flight
+  const pool = CREATURES.filter((d) => (!only || only(d)) && d.live && !d.event && !(d.snowy && snow.depth < 0.35) && d.theme === THEME && crowd.filter((c) => c.def === d).length < d.max);   // v0.7 not the sleigh: it has its own flight
   let tot = pool.reduce((s, d) => s + RARITY[d.rarity].w, 0), r = Math.random() * tot;
   for (const d of pool) { r -= RARITY[d.rarity].w; if (r <= 0) return d; }
   return pool[0];
@@ -827,6 +837,57 @@ function pokeSleigh(r) {   // point at it and pull the trigger (or tap it): it j
   return true;
 }
 
+/* ---------- v0.8 shaking the globe ----------
+   Shake a controller (or your hand) hard, back and forth: four quick changes of direction inside a second and a bit. Or press SHAKE
+   on the wrist menu (Shake the globe on the page). The snow on the floor and the furniture blows up into a blizzard that swirls round
+   the room and settles slowly, the glass shimmers, everyone runs for cover, and the controllers buzz. Christmas only */
+const SHAKE = { cool: 0, n: 0 };
+function shakeTick(now) {
+  if (THEME !== 'christmas' || bookHold.visible || shelfHold.visible) return;
+  for (const inp of inputs) {
+    if (!inp.src) continue;
+    const a = isHand(inp) ? inp.hand.joints['wrist'] : inp.grip; if (!a) continue;
+    const p = a.getWorldPosition(new V3());
+    if (inp.sp && now > inp.st) {
+      const dt = (now - inp.st) / 1000, v = p.clone().sub(inp.sp).divideScalar(dt);
+      if (dt < 0.1 && v.length() > 1.1) {   // moving fast: has it turned back on itself?
+        const d = v.normalize();
+        if (inp.sd && d.dot(inp.sd) < -0.3) { (inp.rev = (inp.rev || []).filter((x) => now - x < 1300)).push(now); if (inp.rev.length >= 4 && now > SHAKE.cool) { inp.rev = []; shakeGlobe(inp); } }
+        inp.sd = d;
+      }
+    }
+    inp.sp = p; inp.st = now;
+  }
+}
+function shakeGlobe(by) {
+  if (THEME !== 'christmas' || performance.now() < SHAKE.cool) return;
+  SHAKE.cool = performance.now() + 2500; SHAKE.n++;
+  snow.shake(1); dome.shake(); scareAll();
+  whoosh(); tinkle();
+  for (const inp of inputs) {   // a buzz in the controllers
+    const gp = inp.src && inp.src.gamepad, k = inp === by ? 0.8 : 0.4; if (!gp) continue;
+    try { if (gp.hapticActuators && gp.hapticActuators[0] && gp.hapticActuators[0].pulse) gp.hapticActuators[0].pulse(k, 180); else if (gp.vibrationActuator) gp.vibrationActuator.playEffect('dual-rumble', { duration: 180, strongMagnitude: k, weakMagnitude: k }); } catch (e) {}
+  }
+  setMsg(ui().shook);
+}
+function whoosh() {   // the rush of snow in the air: a swell of soft noise, sweeping down
+  if (!AU.ctx) return; const x = AU.ctx, t0 = x.currentTime, n = x.createBufferSource(), len = 2.2;
+  const buf = x.createBuffer(1, x.sampleRate * len, x.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  n.buffer = buf; const f = x.createBiquadFilter(), g = x.createGain(); f.type = 'bandpass'; f.Q.value = 0.8;
+  f.frequency.setValueAtTime(1800, t0); f.frequency.exponentialRampToValueAtTime(350, t0 + len);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+  n.connect(f).connect(g).connect(AU.out); n.start(t0); n.stop(t0 + len);
+  AU.quietUntil = Math.max(AU.quietUntil, performance.now() + (len + 0.5) * 1000);
+}
+function tinkle() {   // the glass ringing: a few high, soft, slow pings
+  if (!AU.ctx) return; const x = AU.ctx, t0 = x.currentTime;
+  for (let i = 0; i < 7; i++) {
+    const at = t0 + 0.1 + i * rnd(0.12, 0.3), f = rnd(3800, 6800), o = x.createOscillator(), g = x.createGain();
+    o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.05, at + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, at + 1.1);
+    o.connect(g).connect(AU.out); o.start(at); o.stop(at + 1.2);
+  }
+}
+
 /* ---------- poking (v0.3): point and pull the trigger (or pinch), or tap it in the preview: it squeals, jumps and runs ---------- */
 function pokeRay(r) {
   if (pokeSleigh(r)) return null;   // v0.7
@@ -981,7 +1042,7 @@ function setTheme(id) {
 }
 function applyTheme() {
   const xmas = THEME === 'christmas';
-  snow.group.visible = xmas; BG.setHex(xmas ? 0x18222e : 0x1b2a21); shelf.setCurrent(THEME);
+  snow.group.visible = dome.group.visible = xmas; BG.setHex(xmas ? 0x18222e : 0x1b2a21); shelf.setCurrent(THEME); $('bShake').hidden = !xmas;
   if (!shelfHold.visible) $('bShelf').textContent = ui().shelfOf(themeName());
 }
 // MR swiping: the pointer ray (pinch / trigger held) or a fingertip touching the page
@@ -1027,7 +1088,7 @@ function labels() {
   $('bMR').textContent = U.enterMR; $('bShoo').textContent = U.shoo; $('bLang').textContent = U.langBtn + '  ⇄  ' + U.langNext;
   $('bMic').textContent = MIC.on ? U.micOn : MIC.err ? U.micBlocked : st.micOk ? U.micAllowed : U.mic;
   $('bBook').textContent = bookHold.visible ? U.closeBook : U.book; $('bShelf').textContent = shelfHold.visible ? U.closeShelf : U.shelfOf(themeName());
-  $('bRoom').textContent = view.showRoom ? U.hideRoom : U.showRoom; document.documentElement.lang = getLang();
+  $('bRoom').textContent = view.showRoom ? U.hideRoom : U.showRoom; $('bShake').textContent = U.shakeBtn; document.documentElement.lang = getLang();
 }
 function redrawWords() { book.redrawAll(); shelf.refresh(); labels(); drawPanel(); }
 onLang((l) => {
@@ -1069,6 +1130,7 @@ function drawPanel() {
     btn(g, 4, 222, 154, 196, 92, P.room, view.showRoom ? P.shown : P.hidden);
     btn(g, 5, 432, 154, 196, 92, P.hideBy, view.scan ? P.scan : P.boxes);
     btn(g, 7, 12, 256, 196, 92, P.lang, P.langName, '#2b3f5a');   // v0.7 English / Czech
+    if (THEME === 'christmas') btn(g, 8, 222, 256, 196, 92, P.shake, P.globe, '#2e5566');   // v0.8 shake the snow globe
     btn(g, 2, 432, 256, 196, 92, P.exit, '', '#4a2a28');
     // noise meter: the bar is how loud the room is, the red mark is how loud scares them
     const mx = 18, my = 364, mw = PW - 36, f = (db) => clamp((db + 80) / 80, 0, 1);
@@ -1091,6 +1153,7 @@ function pressPanel(i) {
   else if (i === 1) scareAll();
   else if (i === 2) { const s = renderer.xr.getSession(); if (s) s.end(); }
   else if (i === 7) changeLang();
+  else if (i === 8) shakeGlobe();
   else if (i === 3) { if (MIC.on) { MIC.sens = (MIC.sens + 1) % 3; try { localStorage.setItem('lcSens', MIC.sens); } catch (e) {} } }
   else if (i === 4) { view.showRoom = !view.showRoom; applyRoomView(); if (view.showRoom && st.roomReport) setMsg(st.roomReport); }
   else if (i === 5) { if (room.scan) { view.scan = !view.scan; applyRoomView(); } else setMsg(ui().noScan + (st.roomReport || '')); }
@@ -1184,7 +1247,7 @@ renderer.setAnimationLoop((now, frame) => {
   for (const c of [...crowd]) if (!c.gone) tickCreature(c, dt, t);
   tickPrints(dt); tickFlight(dt, t, now); tickSparks(dt);
   placeBook(dt); if (frame) bookInputs(); book.update(dt); shelf.update(dt); tickPick();
-  snow.update(dt, t);
+  snow.update(dt, t); dome.update(dt, t); if (frame) shakeTick(now);
   listenerTick();
   flash = Math.max(0, flash - dt * 2);
   if (!renderer.xr.isPresenting) orbit.update();
@@ -1200,6 +1263,7 @@ $('bBook').onclick = () => { audioInit(); openBook(); };
 $('bShelf').onclick = () => { audioInit(); openShelf(); };
 $('bRoom').onclick = () => { view.showRoom = !view.showRoom; applyRoomView(); };
 $('bLang').onclick = () => changeLang();
+$('bShake').onclick = () => { audioInit(); shakeGlobe(); };
 const screenRay = (e) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1), camera); return rc.ray; };
 renderer.domElement.addEventListener('pointerdown', (e) => {
   audioInit(); st.down = [e.clientX, e.clientY];
@@ -1218,7 +1282,7 @@ micGranted().then((ok) => { st.micOk = ok; if (ok && !MIC.on) { $('bMic').textCo
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 mockRoom(); applyTheme(); labels(); drawPanel(); setMsg(previewHelp());
 if (isCs()) loadCzechFonts().then(redrawWords);
-window.LC = { flight, startFlight, endFlight, dropPresent, changeLang, labels, get lang() { return getLang(); }, sparks: SPK, panelCanvas: pc, drawPanel, shelf, openShelf, pickShelf, setTheme, snow, get THEME() { return THEME; }, tickCount, book, openBook, bookHold, bookInputs, inputs, doors, PAGES, buildCreature, THREE, scene, DOOR_KINDS, openDoor, poke, pokeRay, prints: PRINTS, marks, scanLumps, st, head, headDir, room, crowd, spawn, scareAll, readRoom, setRoom, hideSpot, peekSpot, seen, MIC, ticks, pressPanel, panel, view, CREATURES, camera, orbit };   // test hook
+window.LC = { dome, shakeGlobe, shakeTick, shake: SHAKE, flight, startFlight, endFlight, dropPresent, changeLang, labels, get lang() { return getLang(); }, sparks: SPK, panelCanvas: pc, drawPanel, shelf, openShelf, pickShelf, setTheme, snow, get THEME() { return THEME; }, tickCount, book, openBook, bookHold, bookInputs, inputs, doors, PAGES, buildCreature, THREE, scene, DOOR_KINDS, openDoor, poke, pokeRay, prints: PRINTS, marks, scanLumps, st, head, headDir, room, crowd, spawn, scareAll, readRoom, setRoom, hideSpot, peekSpot, seen, MIC, ticks, pressPanel, panel, view, CREATURES, camera, orbit };   // test hook
 console.log('Little Creatures ' + VERSION);
 </script>
 </body>
