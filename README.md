@@ -3,7 +3,7 @@
 A mixed-reality hide-and-seek for Meta Quest (WebXR, runs in the Quest browser). Little creatures live in your real room: they hide
 behind your actual furniture, peek round the sides, scamper from one hiding place to another, and dive for cover when you make a noise.
 
-## Playing (v0.9)
+## Playing (v0.10)
 1. Do your **Space Setup** on the Quest (Settings › Physical space) with the sofa, shelves and tables marked. That's where they hide.
 2. Open the page in the Quest browser, press **1. Allow mic**, then **2. Enter MR**.
 3. Look around. Creatures hide behind your real furniture (the furniture hides them, so they disappear behind your actual sofa),
@@ -14,6 +14,7 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
    closes behind it. Nothing ever climbs up out of the floor. If a doorway closes with a creature inside, it has moved on.
    **Little wooden doors** (v0.4) are the forest folk's way in: elves, dwarves and gnomes open the door, step out, and it shuts behind them.
 5. **Poke one**: point at it and pull the trigger (or pinch). It squeals, jumps and runs. In the preview, tap it.
+   **Poking ticks it off** (v0.10): the first time you poke a creature (or the sleigh, or a train) it goes into your book with a sparkle.
 6. **Footprints**: walkers leave little prints that fade over 5 seconds, so you can follow one behind the sofa.
 7. **Stare at one** for a second or so and it gets shy and runs off.
 8. **Make a loud noise** (a clap, a shout) and they all run for cover, then slowly emerge again.
@@ -36,6 +37,10 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
    everyone runs for cover and the controllers buzz. The snow drifts down slowly over about 20 seconds, then starts building up again.
    **The Snow Folk** (Snowling, Frost Sprite, Snow Hare) only come out once the snow has settled a bit, so a shake keeps new ones away
    for a while.
+   **Drifts** (v0.10): the snow settles in scattered patches that grow and run together until the floor is white, and the furniture's
+   snow ends in rounded drifts (no more squares). After a shake the patches shrink away the same way.
+   **St Nicholas Night** (v0.10): a little **čert** (shaggy, horns, tongue out, a chain for a belt and a birch switch) hides in dark
+   corners and, when scared, escapes down a hole in the floor; an **angel** (white robe, wings, halo, a star) comes out of a glowing ring.
    **Trains** (v0.9): a stone tunnel opens in one of your walls (or a little grassy hill pops up on the floor) and another somewhere
    else. You hear a far-off whistle, then chuffing, and a little steam train rolls out, laying its track just in front of the engine; the
    track fades away behind the last wagon, and the train disappears into the other tunnel. Short trains also run along the **sofa seat**
@@ -61,6 +66,8 @@ behind your actual furniture, peek round the sides, scamper from one hiding plac
      the shelf. In Czech each creature's English name is printed small beside its Czech one, as a crib, and ticking a creature off says
      its Czech name out loud if the headset has a Czech voice. The choice is remembered. (The ROOM report stays in English.)
    - **SHAKE THE GLOBE** (v0.8, Christmas only): the same as shaking a controller.
+   - **RESCAN THE ROOM** (v0.10): opens the Quest's Space Setup from inside MR, so you can rescan after moving things (a bag, a chair).
+     When you come back the room is read again. The Quest allows this once per visit; after that, EXIT and use Settings › Physical space › Space setup.
    - **EXIT**.
 
 On a phone or PC it opens a preview living room with the same creatures (drag to look around; Book, Shelf, Shoo! and Language on the page). In the preview
@@ -82,6 +89,7 @@ the book opens in front of you: drag a page across to turn it, tap a line to tic
 | Christmas · The Reindeer | Mini Reindeer ★, Frostfoot Reindeer ★★ | | Behind the sofa, by cupboards | | v0.7 |
 | Christmas · The Reindeer | Santa's Sleigh ★★★★ (flies over now and then) | | Across the ceiling | Drops presents (gift boxes) | v0.7 |
 | Christmas · Snow Folk | Snowling ★, Frost Sprite ★★ (flies), Snow Hare ★★★ | | Where the snow is deepest, up by the lights, by the bed | Only once the snow has settled | v0.8 |
+| Christmas · St Nicholas Night | Čert ★★, Angel ★★★ (flies) | | Dark corners and cupboards; up by the lights | Čert: escapes down a hole. Angel: glowing ring | v0.10 |
 | Trains · Steam Engines | Little Wren ★ (tank engine, two teak coaches), Coal Hauler ★ (coal wagons, brake van), Crimson Express ★★ (three coaches), Night Owl Mail ★★★ (lit mail vans), Golden Lark ★★★★ (royal saloons) | | Floor, sofa seat, tables | Stone tunnel in a wall, or a hill | v0.9 |
 | Trains · Trams & Mountain Lines | Little Tram, Mountain Rack Engine | | | | planned |
 | Trains · Specials | Funicular (floor up to the sofa), Ghost Train | | | | planned |
@@ -100,7 +108,7 @@ Up to 5 are out at a time; each one wanders off after a minute or two (while hid
   to be seen. Routes go round furniture. Walls (vertical planes reaching the floor) are lines nobody crosses: a spot only counts if it's clear of the walls and on your side of them, and routes through a wall are refused.
 - Unmarked things (v0.2): if the Quest shares its room scan, the scan is sampled onto a 10 cm height grid. A patch 18 cm to 1.3 m high,
   clear of the walls and of the marked furniture, becomes a "scanned lump" hiding place (a foot stool, a box, a bag). The scan is only
-  what Space Setup captured: the Quest doesn't refine it live, so re-run Space Setup (or add the item as furniture) to pick up new things.
+  what Space Setup captured: the Quest doesn't refine it live, so press RESCAN on the wrist menu (v0.10) or re-run Space Setup to pick up changes.
 - Doorways (`lib/doors.js`, v0.3): each is a stencil hole. Its mask is drawn first and stops the invisible walls and floor hiding
   anything there, and a dark tunnel behind the wall (or under the floor) shows through, so a creature really goes into your wall.
   They sit on the walls from Space Setup (not doors or windows), clear of furniture. Up to 2 open on their own; scared creatures can
@@ -126,7 +134,12 @@ Up to 5 are out at a time; each one wanders off after a minute or two (while hid
   floor and the caps, swirl round the room's centre, bounce off the glass and land out of sight.
 - `lib/globe.js` (v0.8): the dome, a half-sphere with a shader that shows the glass at its edges, two window reflections, and a
   rainbow sheen after a shake.
-- The Christmas roadmap (v0.6 to v0.8) is done.
+- The Christmas roadmap (v0.6 to v0.8) is done. v0.10 adds St Nicholas Night (`cert`, `angel` in `lib/christmas.js`).
+- v0.10 snow drifts: the floor's snow and the furniture caps share one noise over the room (`lib/snow.js`, `drifts`). The floor's alpha
+  and the caps' shape come from it against the depth, so patches grow and merge as it builds. Caps also thin towards their edges.
+- v0.10 sparks and steam fade by alpha (an rgba colour per point). They used to fade by going dark, which over passthrough is black,
+  and a dead one stayed as a black dot until its slot was reused.
+- v0.10 RESCAN calls `XRSession.initiateRoomCapture()` and then reads the room from scratch; anyone left inside furniture slips away.
 - `lib/trains.js` (v0.9): the engines, tenders, coaches and wagons (one builder each, from simple shapes, then merged into one mesh per
   material so three trains stay cheap to draw), the wall tunnel (a stencil hole like the doorways, with a long dark tunnel behind it),
   the hill tunnel (a dome cut flat at the front: a train inside it is hidden by the hill), the path (a Catmull-Rom curve sampled every
@@ -136,4 +149,4 @@ Up to 5 are out at a time; each one wanders off after a minute or two (while hid
   cupboard, bed or sofa seat, with a hill at each end.
 - Sofas (v0.9): Space Setup gives a sofa as one box as high as its back. It's now split into the seat (45 cm, or from the room scan)
   and the back (the side nearest a wall), so trains can run on the seat and the seat no longer hides things behind it at back height.
-- `mockups/`: renders creatures in a row for checking looks: `mockups/?set=elves|dwarves|gnomes|dryad|wild|xmas|reindeer|snow|lineup|trains|cars|tunnels`, add `&i=N` for one close up.
+- `mockups/`: renders creatures in a row for checking looks: `mockups/?set=elves|dwarves|gnomes|dryad|wild|xmas|reindeer|snow|nicholas|lineup|trains|cars|tunnels`, add `&i=N` for one close up.

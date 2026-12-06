@@ -47,7 +47,7 @@ import { sleigh as buildSleigh, gallop } from './lib/christmas.js';
 import { buildTrain, wallPortal, hillPortal, makePath, createTrack, TRAIN_GAP, HILL_BACK, HILL_W } from './lib/trains.js';   // v0.9 the railway
 import { ui, getLang, setLang, isCs, onLang, themeLabel, cName, loadCzechFonts, sayCz } from './lib/lang.js';   // v0.7 English or Czech
 
-const VERSION = 'v0.9';
+const VERSION = 'v0.10';
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -404,6 +404,9 @@ function inRoom(x, z, m = 0.12) {
 }
 function evictBeyondWalls() {   // the room changed (the Quest refined it): anyone now outside it slips away
   const P = head(); for (const c of [...crowd]) if (!c.inDoor && !c.dm && throughWall(P.x, P.z, c.pos.x, c.pos.z)) despawn(c);
+}
+function evictInside() {   // v0.10 the room changed: anyone now standing inside a piece of furniture (or a lump) slips away
+  for (const c of [...crowd]) if (!c.inDoor && !c.dm && !c.def.flies && room.items.some((it) => !it.table && hullDist(it.hull, c.pos.x, c.pos.z) < -0.02)) despawn(c);
 }
 function free(x, z, c, y = 0) {   // somewhere it can stand (or fly)
   if (!inRoom(x, z)) return false;
@@ -766,14 +769,16 @@ function tickDoors(dt, t, now) {
 const flight = { on: null, next: performance.now() + 20000 };
 const SPK = { n: 240, i: 0 };
 {
-  const g = new THREE.BufferGeometry(); SPK.pos = new Float32Array(SPK.n * 3); SPK.col = new Float32Array(SPK.n * 3); SPK.vel = new Float32Array(SPK.n * 3); SPK.age = new Float32Array(SPK.n).fill(9); SPK.life = new Float32Array(SPK.n).fill(1); SPK.base = new Float32Array(SPK.n * 3);
-  g.setAttribute('position', new THREE.BufferAttribute(SPK.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(SPK.col, 3));
+  const g = new THREE.BufferGeometry(); SPK.pos = new Float32Array(SPK.n * 3); SPK.col = new Float32Array(SPK.n * 4); SPK.vel = new Float32Array(SPK.n * 3); SPK.age = new Float32Array(SPK.n).fill(9); SPK.life = new Float32Array(SPK.n).fill(1); SPK.base = new Float32Array(SPK.n * 3);
+  g.setAttribute('position', new THREE.BufferAttribute(SPK.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(SPK.col, 4));   // v0.10 rgba: they fade by alpha
   const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), r = x.createRadialGradient(16, 16, 0, 16, 16, 16);
   r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.3, 'rgba(255,255,255,.6)'); r.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = r; x.fillRect(0, 0, 32, 32);
   SPK.pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.022, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  SPK.pts.frustumCulled = false; scene.add(SPK.pts);
+  SPK.pos.fill(-50); SPK.pts.frustumCulled = false; scene.add(SPK.pts);
 }
-function spark(p, hex, vx, vy, vz, life) {   // fades by darkening (they're added on top, so dark is see-through)
+// v0.10 sparks fade out by their alpha. Until v0.9 they faded by going dark, but over passthrough a dark spark with its alpha still
+// there is drawn black, and a dead one stayed put as a black dot until its slot was used again: the black patches in the sky
+function spark(p, hex, vx, vy, vz, life) {
   const i = SPK.i, c = new THREE.Color(hex); SPK.i = (i + 1) % SPK.n;
   SPK.pos.set([p.x, p.y, p.z], i * 3); SPK.vel.set([vx, vy, vz], i * 3); SPK.base.set([c.r, c.g, c.b], i * 3); SPK.age[i] = 0; SPK.life[i] = life;
 }
@@ -781,8 +786,9 @@ function burst(p, n = 40, hex = 0xfff1b0) { for (let k = 0; k < n; k++) { const 
 function tickSparks(dt) {
   for (let i = 0; i < SPK.n; i++) {
     const a = SPK.age[i] += dt, k = Math.max(0, 1 - a / SPK.life[i]), j = i * 3;
-    if (k <= 0) { SPK.col[j] = SPK.col[j + 1] = SPK.col[j + 2] = 0; continue; }
-    SPK.vel[j + 1] -= 0.06 * dt; for (let q = 0; q < 3; q++) { SPK.vel[j + q] *= 1 - dt * 1.5; SPK.pos[j + q] += SPK.vel[j + q] * dt; SPK.col[j + q] = SPK.base[j + q] * k * (0.75 + 0.25 * Math.sin(a * 30 + i)); }
+    if (k <= 0) { SPK.col[i * 4 + 3] = 0; SPK.pos[j + 1] = -50; continue; }   // gone: nothing drawn, and out of the way
+    SPK.vel[j + 1] -= 0.06 * dt; for (let q = 0; q < 3; q++) { SPK.vel[j + q] *= 1 - dt * 1.5; SPK.pos[j + q] += SPK.vel[j + q] * dt; SPK.col[i * 4 + q] = SPK.base[j + q]; }
+    SPK.col[i * 4 + 3] = k * k * (0.75 + 0.25 * Math.sin(a * 30 + i));
   }
   SPK.pts.geometry.attributes.position.needsUpdate = SPK.pts.geometry.attributes.color.needsUpdate = true;
 }
@@ -851,7 +857,7 @@ function tickFlight(dt, t, now) {
   const R = f.v.root; R.position.copy(p); R.position.y += Math.sin(t * 3.1) * 0.02; R.rotation.set(-tg.y * 0.7, yaw, f.roll, 'YXZ');
   const e = clamp(Math.min(u, 1 - u) / 0.06, 0, 1); R.scale.setScalar(Math.max(0.001, e * e * (3 - 2 * e)) * 1.15);
   gallop(f.v, t);
-  for (const s of [-1, 1]) if (Math.random() < 0.8) { const q = R.localToWorld(new V3(s * 0.028, 0.0, -0.09)); spark(q, Math.random() < 0.5 ? 0xffe08a : 0xffffff, rnd(-0.03, 0.03), rnd(-0.06, 0), rnd(-0.03, 0.03), rnd(1.0, 1.8)); }
+  for (const s of [-1, 1]) if (Math.random() < 0.8) { const q = R.localToWorld(new V3(s * 0.028, 0.0, -0.09)); spark(q, Math.random() < 0.5 ? 0xffe08a : 0xffffff, rnd(-0.03, 0.03), rnd(-0.06, 0), rnd(-0.03, 0.03), rnd(0.6, 1.1)); }   // v0.10 a shorter trail
   f.ring -= dt; if (f.ring <= 0) { f.ring = rnd(0.22, 0.45); jingle(p, 0.55); }
   for (const d of f.drops) if (!d.done && u >= d.u) { d.done = true; if (dropOk(d.x, d.z)) dropPresent(d.x, d.z, p.y - 0.02); }
   if (f.u >= 1) { burst(p, 60); endFlight(); flight.next = now + rnd(90000, 170000); }
@@ -874,7 +880,7 @@ function fallPresent(d, dt) {   // true while it's still in the air
 function pokeSleigh(r) {   // point at it and pull the trigger (or tap it): it jingles, and drops one more present
   const f = flight.on; if (!f) return false;
   const c = f.v.root.localToWorld(new V3(0, 0.05, 0.08)); if (r.distanceSqToPoint(c) > 0.3 * 0.3) return false;
-  jingle(c, 1.4); burst(c, 30);
+  jingle(c, 1.4); burst(c, 30); collect(CREATURES.find((d) => d.id === 'sleigh'));
   if (!f.poked) { f.poked = true; const p = f.v.root.position; if (dropOk(p.x, p.z)) dropPresent(p.x, p.z, p.y - 0.02); }
   return true;
 }
@@ -1129,7 +1135,7 @@ function pokeTrain(r) {
     if (t.state !== 'run') continue;
     for (const c of t.T.cars) {
       if (!c.root.visible) continue; c.root.updateMatrixWorld();
-      for (const k of [-0.33, 0, 0.33]) { const q = new V3(0, 0.035, c.L * k).applyMatrix4(c.root.matrixWorld); if (r.distanceSqToPoint(q) < 0.055 * 0.055) { hurry(t, true); return true; } }
+      for (const k of [-0.33, 0, 0.33]) { const q = new V3(0, 0.035, c.L * k).applyMatrix4(c.root.matrixWorld); if (r.distanceSqToPoint(q) < 0.055 * 0.055) { hurry(t, true); collect(t.def); return true; } }
     }
   }
   return false;
@@ -1137,27 +1143,28 @@ function pokeTrain(r) {
 // steam: soft white puffs from the chimney that rise, spread and fade
 const STM = { n: 420, i: 0 };
 {
-  const g = new THREE.BufferGeometry(); STM.pos = new Float32Array(STM.n * 3); STM.col = new Float32Array(STM.n * 3); STM.vel = new Float32Array(STM.n * 3); STM.age = new Float32Array(STM.n).fill(9); STM.life = new Float32Array(STM.n).fill(1);
-  g.setAttribute('position', new THREE.BufferAttribute(STM.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(STM.col, 3));
+  const g = new THREE.BufferGeometry(); STM.pos = new Float32Array(STM.n * 3); STM.col = new Float32Array(STM.n * 4); STM.vel = new Float32Array(STM.n * 3); STM.age = new Float32Array(STM.n).fill(9); STM.life = new Float32Array(STM.n).fill(1);
+  g.setAttribute('position', new THREE.BufferAttribute(STM.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(STM.col, 4));
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), r = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   r.addColorStop(0, 'rgba(255,255,255,.9)'); r.addColorStop(0.5, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64);
-  STM.pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.05, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  STM.pts.frustumCulled = false; scene.add(STM.pts);
+  STM.pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.05, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, depthWrite: false }));   // v0.10 white puffs that fade by alpha (they went black over passthrough)
+  STM.pos.fill(-50); STM.pts.frustumCulled = false; scene.add(STM.pts);
 }
 function steam(p, n = 1, power = 1) {
   for (let k = 0; k < n; k++) {
     const i = STM.i; STM.i = (i + 1) % STM.n;
     STM.pos.set([p.x + rnd(-0.004, 0.004), p.y, p.z + rnd(-0.004, 0.004)], i * 3);
     STM.vel.set([rnd(-0.03, 0.03) * power, rnd(0.09, 0.17) * (power > 1 ? 1.3 : 1), rnd(-0.03, 0.03) * power], i * 3);
-    STM.age[i] = 0; STM.life[i] = rnd(0.9, 1.6) * (power > 1 ? 1.3 : 1);
+    STM.age[i] = 0; STM.life[i] = rnd(0.7, 1.2) * (power > 1 ? 1.3 : 1);
   }
 }
 function tickSteam(dt) {
   for (let i = 0; i < STM.n; i++) {
     const a = STM.age[i] += dt, k = Math.max(0, 1 - a / STM.life[i]), j = i * 3;
-    if (k <= 0) { STM.col[j] = STM.col[j + 1] = STM.col[j + 2] = 0; continue; }
+    if (k <= 0) { STM.col[i * 4 + 3] = 0; STM.pos[j + 1] = -50; continue; }
     STM.vel[j + 1] += 0.015 * dt;
-    for (let q = 0; q < 3; q++) { STM.vel[j + q] *= 1 - dt * 1.4; STM.pos[j + q] += STM.vel[j + q] * dt; STM.col[j + q] = 0.75 * k * Math.min(1, a * 8); }
+    for (let q = 0; q < 3; q++) { STM.vel[j + q] *= 1 - dt * 1.4; STM.pos[j + q] += STM.vel[j + q] * dt; STM.col[i * 4 + q] = 0.95; }
+    STM.col[i * 4 + 3] = 0.6 * k * k * Math.min(1, a * 8);
   }
   STM.pts.geometry.attributes.position.needsUpdate = STM.pts.geometry.attributes.color.needsUpdate = true;
 }
@@ -1205,8 +1212,16 @@ function pokeRay(r) {
   }
   if (best) poke(best.c); return best ? best.c : null;
 }
+// v0.10 poking a creature (or the sleigh, or a train) ticks it off in the book, if it isn't already, with a little sparkle
+function collect(def, at) {
+  if (!def || ticks[def.id]) return false;
+  toggleTick(def.id); setMsg(ui().caught(cName(def)));
+  if (at) burst(at, 22, 0xfff1b0);
+  return true;
+}
 function poke(c) {
   if (!c || c.inDoor || c.dm || c.hop > 0) return;
+  collect(c.def, new V3(c.pos.x, c.pos.y + (c.def.flies ? 0 : c.def.size * 0.7), c.pos.z));
   chirp(c, 1, 1.5); c.hop = 0.5; c.path = []; c.doorT = null; c.scare = 0; c.watch = 0; c.state = 'poked';
 }
 
@@ -1406,7 +1421,7 @@ function sayName(id) {   // Czech only
 try { speechSynthesis.getVoices(); } catch (e) {}   // the voice list loads in the background
 
 /* ---------- wrist panel (XR) ---------- */
-const PW = 640, PH = 520;   // v0.7 a little taller: a row for LANGUAGE
+const PW = 640, PH = 622;   // v0.7 a little taller: a row for LANGUAGE (v0.10 and one for RESCAN)
 const pc = document.createElement('canvas'); pc.width = PW; pc.height = PH;
 const ptex = new THREE.CanvasTexture(pc);
 const pmesh = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26 * PH / PW), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthTest: false }));
@@ -1436,8 +1451,9 @@ function drawPanel() {
     btn(g, 7, 12, 256, 196, 92, P.lang, P.langName, '#2b3f5a');   // v0.7 English / Czech
     if (THEME === 'christmas') btn(g, 8, 222, 256, 196, 92, P.shake, P.globe, '#2e5566');   // v0.8 shake the snow globe
     btn(g, 2, 432, 256, 196, 92, P.exit, '', '#4a2a28');
+    btn(g, 9, 12, 358, 196, 92, P.rescan, P.rescanSub, '#4a3f22');   // v0.10 rescan the room (Space Setup)
     // noise meter: the bar is how loud the room is, the red mark is how loud scares them
-    const mx = 18, my = 364, mw = PW - 36, f = (db) => clamp((db + 80) / 80, 0, 1);
+    const mx = 18, my = 466, mw = PW - 36, f = (db) => clamp((db + 80) / 80, 0, 1);
     g.fillStyle = '#0d1410'; g.beginPath(); g.roundRect(mx, my, mw, 22, 8); g.fill();
     if (MIC.on) {
       g.fillStyle = MIC.level > micThr() ? '#e8402f' : '#8cc152'; g.beginPath(); g.roundRect(mx, my, Math.max(8, mw * f(MIC.level)), 22, 8); g.fill();
@@ -1446,7 +1462,7 @@ function drawPanel() {
     g.fillStyle = '#f1efe4'; g.globalAlpha = .75; g.font = '600 19px system-ui';
     const words = (st.hint || '').split(' '), lines = [''];
     for (const w of words) { const t = (lines[lines.length - 1] + ' ' + w).trim(); if (g.measureText(t).width > PW - 36 && lines.length < 4) lines.push(w); else lines[lines.length - 1] = t; }
-    lines.forEach((l, k) => g.fillText(l, 18, 420 + k * 24)); g.globalAlpha = 1;
+    lines.forEach((l, k) => g.fillText(l, 18, 522 + k * 24)); g.globalAlpha = 1;
   }
   ptex.needsUpdate = true;
 }
@@ -1458,10 +1474,26 @@ function pressPanel(i) {
   else if (i === 2) { const s = renderer.xr.getSession(); if (s) s.end(); }
   else if (i === 7) changeLang();
   else if (i === 8) shakeGlobe();
+  else if (i === 9) rescanRoom();
   else if (i === 3) { if (MIC.on) { MIC.sens = (MIC.sens + 1) % 3; try { localStorage.setItem('lcSens', MIC.sens); } catch (e) {} } }
   else if (i === 4) { view.showRoom = !view.showRoom; applyRoomView(); if (view.showRoom && st.roomReport) setMsg(st.roomReport); }
   else if (i === 5) { if (room.scan) { view.scan = !view.scan; applyRoomView(); } else setMsg(ui().noScan + (st.roomReport || '')); }
   drawPanel();
+}
+
+/* ---------- v0.10 rescan the room ----------
+   The Quest's room scan only changes when Space Setup is run again: it doesn't follow things you move. RESCAN asks the Quest to open
+   Space Setup from inside MR (XRSession.initiateRoomCapture). When you come back the room is read again from scratch. The Quest only
+   allows this once per visit; after that (or on a headset without it) it says how to do it from the Settings */
+async function rescanRoom() {
+  const s = renderer.xr.getSession();
+  if (!s || typeof s.initiateRoomCapture !== 'function' || st.rescanned) { setMsg(ui().noRescan); return; }
+  st.rescanned = true; setMsg(ui().rescanning);
+  try { await s.initiateRoomCapture(); } catch (e) { setMsg(ui().noRescan); return; }
+  freshRoom();
+}
+function freshRoom() {   // forget the old room: the next frame reads it again (lumps and all), and anyone now inside furniture slips away
+  st.oldSig = st.roomSig; st.roomSig = ''; st.roomAt = 0; LUMP.sig = ''; st.rescanAt = performance.now();
 }
 
 /* ---------- XR inputs: point with the other hand (or controller) and pinch / trigger ---------- */
@@ -1494,7 +1526,7 @@ async function startXR() {
     const s = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'plane-detection', 'mesh-detection'] });
     renderer.xr.setReferenceSpaceType('local-floor');
     await renderer.xr.setSession(s);
-    st.xr = 'mr'; st.needsStart = true;
+    st.xr = 'mr'; st.needsStart = true; st.rescanned = false;
     scene.background = null; preview.visible = false; endFlight(); clearTrains(); clearCrowd(); clearDoors(); setRoom([], null, [], null); room.ready = false;
     s.addEventListener('end', () => {
       st.xr = null; scene.background = BG; preview.visible = true; openBook(false); openShelf(false); pmesh.visible = false;
@@ -1517,7 +1549,7 @@ function roomTick(frame, now) {
     return;
   }
   st.roomReport = r.report;
-  room.ceil = r.ceil; if (r.sig !== st.roomSig) { st.roomSig = r.sig; setRoom(r.items, r.floor, r.geos, r.scanGeo, r.walls); evictBeyondWalls(); if (room.ready && view.showRoom) setMsg(st.roomReport); }
+  room.ceil = r.ceil; if (r.sig !== st.roomSig) { st.roomSig = r.sig; setRoom(r.items, r.floor, r.geos, r.scanGeo, r.walls); evictBeyondWalls(); evictInside(); if (room.ready && view.showRoom) setMsg(st.roomReport); else if (st.rescanAt && r.sig !== st.oldSig) { st.rescanAt = 0; setMsg(ui().rescanned + ' ' + r.report); } }
   if (!room.ready && (r.items.length || now - st.t0 > 5000)) {
     room.ready = true;
     setMsg(r.items.some((it) => it.hide) ? r.report + ' ' + ui().lookAround : r.report + ' ' + ui().setUpSpace);
@@ -1586,7 +1618,7 @@ micGranted().then((ok) => { st.micOk = ok; if (ok && !MIC.on) { $('bMic').textCo
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 mockRoom(); applyTheme(); labels(); drawPanel(); setMsg(previewHelp());
 if (isCs()) loadCzechFonts().then(redrawWords);
-window.LC = { RAIL, startTrain, pokeTrain, surfaces, floorRoute, surfaceRoute, clearTrains, steamPts: () => STM, items: () => room.items, dome, shakeGlobe, shakeTick, shake: SHAKE, flight, startFlight, endFlight, dropPresent, changeLang, labels, get lang() { return getLang(); }, sparks: SPK, panelCanvas: pc, drawPanel, shelf, openShelf, pickShelf, setTheme, snow, get THEME() { return THEME; }, tickCount, book, openBook, bookHold, bookInputs, inputs, doors, PAGES, buildCreature, THREE, scene, DOOR_KINDS, openDoor, poke, pokeRay, prints: PRINTS, marks, scanLumps, st, head, headDir, room, crowd, spawn, scareAll, readRoom, setRoom, hideSpot, peekSpot, seen, MIC, ticks, pressPanel, panel, view, CREATURES, camera, orbit };   // test hook
+window.LC = { collect, rescanRoom, freshRoom, RAIL, startTrain, pokeTrain, surfaces, floorRoute, surfaceRoute, clearTrains, steamPts: () => STM, items: () => room.items, dome, shakeGlobe, shakeTick, shake: SHAKE, flight, startFlight, endFlight, dropPresent, changeLang, labels, get lang() { return getLang(); }, sparks: SPK, panelCanvas: pc, drawPanel, shelf, openShelf, pickShelf, setTheme, snow, get THEME() { return THEME; }, tickCount, book, openBook, bookHold, bookInputs, inputs, doors, PAGES, buildCreature, THREE, scene, DOOR_KINDS, openDoor, poke, pokeRay, prints: PRINTS, marks, scanLumps, st, head, headDir, room, crowd, spawn, scareAll, readRoom, setRoom, hideSpot, peekSpot, seen, MIC, ticks, pressPanel, panel, view, CREATURES, camera, orbit };   // test hook
 console.log('Little Creatures ' + VERSION);
 </script>
 </body>
